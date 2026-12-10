@@ -1,4 +1,4 @@
-26.11.04
+26.12.10
 
 _____________________________________________________________________
 Last update:
@@ -6,45 +6,39 @@ Last update:
   Disclaimer:
   - Seed43 tools are under active development and provided as-is.
 
-  New
-  - 3D Import - one button for every 3D format: steel IFCs (Tekla,
-    ProStructures) and StruCad .bsw files come in as native framing,
-    columns and braces, Revit steel plates with their cuts, and bolts
-    and anchors; .seed files from Seed43 Studio, 3D Seed and Navisworks
-    too. Grids and levels come with them (replaces Steel IFC)
-  - Section Map - match a file's sections to your family types, import
-    them as shapes or plates, and keep the choices for later imports
-  - 3D Seed - exports a smart model for Seed43 Studio: an IFC with every
-    Revit parameter
-  - Sheet Scale - writes viewport scales onto "As indicated" sheets;
-    Set Up Title Blocks adds a Scale_Override label and an Override
-    Scale switch to the title blocks in use
-
-  General
-  - 3D PDF, 3D Seed and 3D Import moved to the 3D Tools panel slide-out
-  - Repeated custom steel parts become editable Generic Model families
-  - Saved settings fully moved to .user; the old migration code is gone
-  - New icons for 3D Import, 3D Seed and pyRename; toolbar icons
-    re-drawn in the green accent
-
   Updated
-  - pySheets - new 3D PDF format for 3D views
-  - pyTransmit - Schedule Pages card (ignore page height, distribution
-    on every page, split after sheets); Studio gets a Structure panel,
-    Undo/Redo buttons, a status readout and font sizes in mm/in; the
-    old Layout Builder is removed
-  - pyLink - schedules, drafting views and legends built at Excel's own
-    sizes, with a scale per card; numbers come through in Excel's own
-    number format (decimals, units such as m2)
+  - pySheets: Manage Sets lists the document's sheet sets in place of
+    the sheet list, to rename (click the name), duplicate or delete the
+    ticked sets. Save Set fills in the picked set's name, and saving
+    onto a name that exists asks to overwrite or rename
+  - pyLink: Build Table, an Excel-style grid for typing a schedule in
+    Revit. Text Map, auto scale, long tables split into parts side by
+    side, schedule rows as one wide schedule or one per part, and a
+    row's view type can be swapped in place. Apply is faster and only
+    re-applies rows that changed (Shift re-applies all)
+  - pyTransmit: the sheet list sorts by the chosen parameters, with a
+    Group toggle for header rows; Studio and every output follow it
+  - pyTable: Scope (Whole Model, Active View, Current Selection) now
+    works, schedules export their rows, empty and Yes/No values can be
+    edited, reference parameters are set by name, and the length of
+    straight elements can be edited. Refused rows are listed instead of
+    failing the apply
+  - pyNaming: tags can be dragged between tags; input text is readable
+  - CAD Layer Manager: Colours buttons relink a DWG in black and white,
+    inverted or preserved colours, keeping every placement and setting
+  - Duplicate Sheets: number of copies, sheet numbering by sequence or
+    pattern, keep or reset detail numbers
+  - View Organiser and Organiser Reset: new setup window
+  - About on pySheets, pyTransmit, pyLink, pyTable and pyFilter opens
+    the tool's page on seed43.org/tips
 
   Fixes
-  - pyTransmit Studio: short rows clipping their text
-  - pyLink: merged titles losing their text size, and column widths
-    lost on refit
-  - pyLink: rotated headers set through a cell style coming in flat;
-    schedule borders not showing; one large font in a row resizing the
-    whole row; schedule headers wrapping early; uneven rotated columns
-    and text against the cell edges in drafting views and legends
-  - Sheet Scale: views on untitled viewports (View Title - None) were
-    left out, so a sheet could read N.T.S
+  - pySheets: picking a sheet set ticked its sheets in every format, not
+    only the one being viewed, and Save Set cleared the ticks
+  - pyTable: import and apply crashed on Revit 2024 and later; type rows
+    showed "Type: ?"
+  - pyTransmit: sort parameters are kept per model, so a model with
+    nothing issued no longer takes another job's choice
+  - pyNaming: a dropped tag landed one character early, inside the last
+    tag
 _____________________________________________________________________

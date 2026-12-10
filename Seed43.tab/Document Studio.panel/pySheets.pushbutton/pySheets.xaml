@@ -1538,12 +1538,20 @@
                                 </ComboBox>
                             </StackPanel>
 
-                            <!-- Save Set button -->
-                            <Button Grid.Column="6"
-                                    Content="Save Set"
-                                    Style="{StaticResource SmallSecBtn}"
-                                    VerticalAlignment="Bottom"
-                                    Click="save_sheet_set"/>
+                            <!-- Save Set / Manage Sets buttons -->
+                            <StackPanel Grid.Column="6"
+                                        Orientation="Horizontal"
+                                        VerticalAlignment="Bottom">
+                                <Button Content="Save Set"
+                                        Style="{StaticResource SmallSecBtn}"
+                                        Click="save_sheet_set"/>
+                                <Button x:Name="manage_sets_btn"
+                                        Content="Manage Sets"
+                                        Style="{StaticResource SmallSecBtn}"
+                                        Margin="6,0,0,0"
+                                        ToolTip="Rename, duplicate or delete this document's sheet sets"
+                                        Click="manage_sets_clicked"/>
+                            </StackPanel>
 
                             <!-- Search box (right-aligned). Per the palette
                                  editor's Search Box: a plain text input on the
@@ -1858,6 +1866,87 @@
                                        IsHitTestVisible="False"
                                        Visibility="Collapsed"
                                        Margin="0,0,0,0"/>
+
+                            <!-- Manage Sets: covers the sheet list while open.
+                                 Rows are the document's sheet sets; the buttons
+                                 act on the selected rows. -->
+                            <Border x:Name="sets_panel"
+                                    Visibility="Collapsed"
+                                    Background="{DynamicResource BrushCardBg}">
+                                <DockPanel Margin="4">
+                                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                                        <StackPanel DockPanel.Dock="Right"
+                                                    Orientation="Horizontal">
+                                            <Button Content="Rename"
+                                                    Style="{StaticResource SmallSecBtn}"
+                                                    Margin="0,0,6,0"
+                                                    Click="sets_rename_clicked"/>
+                                            <Button Content="Duplicate"
+                                                    Style="{StaticResource SmallSecBtn}"
+                                                    Margin="0,0,6,0"
+                                                    Click="sets_duplicate_clicked"/>
+                                            <Button Content="Delete"
+                                                    Style="{StaticResource SmallSecBtn}"
+                                                    Margin="0,0,16,0"
+                                                    Click="sets_delete_clicked"/>
+                                            <Button Content="Done"
+                                                    Style="{StaticResource SmallSecBtn}"
+                                                    Click="manage_sets_clicked"/>
+                                        </StackPanel>
+                                        <TextBlock x:Name="sets_title_tb"
+                                                   Text="Sheet sets"
+                                                   FontSize="13"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource BrushTextPrimary}"
+                                                   VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <!-- Same rows, ticks and highlight as the sheet
+                                         list. The name is a text box: click it
+                                         and type, which ticks the row, then
+                                         Rename applies every changed name. -->
+                                    <DataGrid x:Name="sets_dg"
+                                              Style="{StaticResource SheetGrid}"
+                                              RowStyle="{StaticResource GridRow}"
+                                              ColumnHeaderStyle="{StaticResource GridColHeader}"
+                                              CellStyle="{StaticResource GridCell}"
+                                              IsReadOnly="True">
+                                        <DataGrid.Columns>
+                                            <DataGridTemplateColumn Width="36" MinWidth="36">
+                                                <DataGridTemplateColumn.Header>
+                                                    <CheckBox x:Name="sets_all_cb"
+                                                              HorizontalAlignment="Center"
+                                                              Click="sets_all_clicked"/>
+                                                </DataGridTemplateColumn.Header>
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <CheckBox IsChecked="{Binding is_selected,
+                                                                  UpdateSourceTrigger=PropertyChanged}"
+                                                                  HorizontalAlignment="Center"/>
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
+                                            <DataGridTemplateColumn Header="Set name" Width="*">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <TextBox Text="{Binding name,
+                                                                 UpdateSourceTrigger=PropertyChanged}"
+                                                                 Background="Transparent"
+                                                                 BorderThickness="0"
+                                                                 Foreground="{DynamicResource BrushTextPrimary}"
+                                                                 CaretBrush="{DynamicResource BrushTextPrimary}"
+                                                                 VerticalContentAlignment="Center"
+                                                                 Padding="0"
+                                                                 ToolTip="Click to edit the name, then press Rename"/>
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
+                                            <DataGridTextColumn Header="Sheets and views"
+                                                                Binding="{Binding count}"
+                                                                Width="130"/>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </DockPanel>
+                            </Border>
                               </Grid>
                         </Border>
 
@@ -1986,9 +2075,17 @@
                                        FontWeight="Bold" FontSize="12"
                                        Padding="12,2"/>
 
-                            <!-- Column 1: Printer + Print Destination + File Output (sized to fit the print-setting buttons) -->
-                            <StackPanel Grid.Column="0">
-<Border Background="{DynamicResource BrushCardBg}"
+                            <!-- Column 1: Printer + Print Destination + File Output (sized to fit the print-setting buttons).
+                                 Top margin 10 matches the settings-scope border's,
+                                 and the last card fills the * row, so the column's
+                                 top and bottom line up with that border. -->
+                            <Grid Grid.Column="0" Margin="0,10,0,0">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+<Border Grid.Row="0" Background="{DynamicResource BrushCardBg}"
         BorderBrush="{DynamicResource BrushBorderMuted}" BorderThickness="1"
                                         CornerRadius="6" Padding="10" Margin="0,0,0,12">
                                     <StackPanel>
@@ -2034,7 +2131,7 @@
                                     </StackPanel>
                                 </Border>
 
-<Border Background="{DynamicResource BrushCardBg}"
+<Border Grid.Row="1" Background="{DynamicResource BrushCardBg}"
         BorderBrush="{DynamicResource BrushBorderMuted}" BorderThickness="1"
                                         CornerRadius="6" Padding="10" Margin="0,0,0,12">
                                     <StackPanel>
@@ -2058,7 +2155,7 @@
                                     </StackPanel>
                                 </Border>
 
-<Border Background="{DynamicResource BrushCardBg}"
+<Border Grid.Row="2" Background="{DynamicResource BrushCardBg}"
         BorderBrush="{DynamicResource BrushBorderMuted}" BorderThickness="1"
                                         CornerRadius="6" Padding="10">
                                     <StackPanel>
@@ -2125,7 +2222,7 @@
                                         </DockPanel>
                                     </StackPanel>
                                 </Border>
-                            </StackPanel>
+                            </Grid>
 
                             <!-- Column 2: Paper + Orientation + Paper Placement + Hidden Line Views -->
                             <StackPanel Grid.Column="2" Margin="10,22,10,12">

@@ -35,6 +35,7 @@ from System.Windows import (
     WindowStyle, ResizeMode
 )
 from System import DateTime
+from System.Windows.Input import Cursors
 from System.Windows.Controls import (
     StackPanel, Border, CheckBox, TextBlock, TextBox,
     ComboBox, Button, Orientation, ScrollViewer,
@@ -77,7 +78,7 @@ def _github_menu_label():
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tools'))
 from pylink_shared import (
     hb, Row, VIEW_TYPES, WORD_VIEW_TYPES, SHEET_SIZES, SRC_COLOURS,
-    VIEW_TYPE_SCHEDULE,
+    VIEW_TYPE_SCHEDULE, view_matches_type,
     STATUS_COLOURS, _alert, _confirm,
     _get_pylink_param, _doc_base_dir, _to_relative, _to_absolute,
     save_pylink_state, load_pylink_state, _run_export_script,
@@ -87,7 +88,10 @@ from pylink_shared import (
     load_excel_font_settings, save_excel_font_settings,
     get_installed_font_names,
     REFIT_RESET as _REFIT_RESET, REFIT_CURRENT as _REFIT_CURRENT,
-    DEFAULT_NATIVE_SCALE, card_native_scale,
+    DEFAULT_NATIVE_SCALE, card_native_scale, card_body_pt, card_sched_mode,
+    SCHED_ONE, SCHED_MODES, get_view_pylink_data,
+    VIEW_NAME_RANGE, VIEW_NAME_SHEET, VIEW_NAME_BOTH, VIEW_NAME_MODES,
+    SPLIT_MODES, SPLIT_EXCEL, SPLIT_ROWS, SPLIT_HEIGHT,
 )
 from pylink_excel import (
     TableRow, get_named_ranges_from_workbook, apply_row, _hash_range,
@@ -529,6 +533,7 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
             vtc.Items.Add(vt)
         vtc.SelectedItem    = row.ViewType
         vtc.Tag             = row
+        row._vt_cb          = vtc
         vtc.SelectionChanged += self._vt_changed
         sp.Children.Add(vtc)
 
@@ -537,7 +542,7 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
         # rows can leave it at the 1 default, it's harmless there).
         sctb = TextBox()
         sctb.Text     = str(getattr(row, 'ViewScale', 1))
-        sctb.Width    = 50
+        sctb.Width    = 120      # same as the schedule-mode dropdown
         try:
             sctb.Style = self.FindResource('TextBoxStyle')
         except Exception as e:
@@ -547,7 +552,68 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
         sctb.Tag                 = row
         sctb.ToolTip             = 'View scale (e.g. 50 for 1:50) - Legend/Drafting views only.'
         sctb.LostFocus          += self._view_scale_changed
+        # Schedule rows have no view scale, so the same slot holds the
+        # schedule mode instead: how a table that splits into parts is
+        # built. One schedule = the parts side by side in ONE wide
+        # schedule; Schedule per part = a schedule for each part.
+        smcb = ComboBox()
+        self._combo_style(smcb, 120)
+        smcb.Margin = Thickness(0, 0, 4, 0)
+        for _m in SCHED_MODES:
+            smcb.Items.Add(_m)
+        smcb.SelectedItem = (getattr(row, 'SchedMode', SCHED_ONE)
+                             if getattr(row, 'SchedMode', SCHED_ONE) in SCHED_MODES
+                             else SCHED_ONE)
+        smcb.ToolTip = ('How a table that splits into parts becomes schedules.\n'
+                        'One schedule: the parts sit side by side in one wide '
+                        'schedule, headings repeated.\n'
+                        'Schedule per part: a separate schedule for each part, '
+                        'placed side by side.')
+        smcb.Tag = row
+        smcb.SelectionChanged += self._sched_mode_row_changed
+        row._scale_tb = sctb
+        row._sched_cb = smcb
+        _is_sched = (row.ViewType == VIEW_TYPE_SCHEDULE)
+        sctb.Visibility = Visibility.Collapsed if _is_sched else Visibility.Visible
+        smcb.Visibility = Visibility.Visible if _is_sched else Visibility.Collapsed
         sp.Children.Add(sctb)
+        sp.Children.Add(smcb)
+
+        # Split - where a long Legend/Drafting table breaks into parts
+        # drawn side by side, headings repeated on each.
+        spc = ComboBox()
+        self._combo_style(spc, 84)
+        spc.Margin = Thickness(0, 0, 4, 0)
+        for m in SPLIT_MODES:
+            spc.Items.Add(m)
+        spc.SelectedItem = getattr(row, 'SplitMode', SPLIT_EXCEL) or SPLIT_EXCEL
+        spc.ToolTip = ('Split a long table into parts side by side, headings '
+                       'repeated (Legend/Drafting views only).\n'
+                       'Excel: at the sheet\'s page breaks (Page Layout > Breaks).\n'
+                       'Rows: a set number of data rows per part.\n'
+                       'Height: parts no taller than a set height in mm.')
+        spc.Tag = row
+        row._split_cb = spc
+        sp.Children.Add(spc)
+
+        svtb = TextBox()
+        svtb.Text  = getattr(row, 'SplitValue', '') or ''
+        svtb.Width = 84       # same as the Split dropdown
+        try:
+            svtb.Style = self.FindResource('TextBoxStyle')
+        except Exception as e:
+            logger.warning('Failed to apply TextBoxStyle: {}'.format(e))
+        svtb.Margin            = Thickness(0, 0, 4, 0)
+        svtb.VerticalAlignment = VerticalAlignment.Center
+        svtb.Tag               = row
+        svtb.ToolTip           = ('Rows: data rows per part (e.g. 56).\n'
+                                  'Height: max part height in mm (e.g. 250).\n'
+                                  'Not used for Excel.')
+        svtb.LostFocus        += self._split_value_changed
+        row._split_value_tb    = svtb
+        sp.Children.Add(svtb)
+        self._split_value_enable(row, spc.SelectedItem)
+        spc.SelectionChanged  += self._split_mode_changed
 
         rb = self._make_sync_btn(row)
         row._refresh_btn    = rb
@@ -573,6 +639,7 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
         db.Margin           = Thickness(4, 0, 0, 0)
         db.Tag              = row
         db.Click            += self._del_click
+        db.Visibility = Visibility.Collapsed     # per-row X removed: use Batch > Delete selected
         sp.Children.Add(db)
 
         # Error pill — appears after ✕ as a small card
@@ -875,6 +942,68 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
         self._refresh_drop_zone()
         self._revalidate_all_view_name_boxes()
 
+    def OnBuildTable(self, sender, e):
+        """+ Build Table: type a table in pyLink's Table Builder. It is
+        saved as a pyLink-made .xlsx (named range = the table name) and
+        loaded as an ordinary Excel card with one row already set up for
+        it, as a Schedule, so Apply makes the schedule."""
+        try:
+            import pylink_table_builder as tbl
+        except Exception as ex:
+            _alert('Table Builder could not load:\n\n{}'.format(ex), title='pyLink')
+            return
+        try:
+            made = tbl.build_new(self)
+        except Exception as ex:
+            logger.error('Table Builder failed: {}'.format(ex))
+            _alert('Table Builder failed:\n\n{}'.format(ex), title='pyLink')
+            return
+        if not made:
+            return
+        xlsx, rng, name = made
+        self._load_files([xlsx])
+        key = self._active_file
+        fd = self._file_data.get(key)
+        if fd is None:
+            return
+        row = Row(file_path=fd.get('real_path', key), source_type='xl',
+                  sheets=fd.get('sheets', []),
+                  sheet_range_map=fd.get('sheet_range_map', {}))
+        row.Sheet = fd.get('sheets', ['Table'])[0] if fd.get('sheets') else 'Table'
+        row.NamedRange = rng
+        row.ViewName = name
+        row.ViewType = VIEW_TYPE_SCHEDULE
+        row.Enabled = True
+        fd['rows'].append(row)
+        row_ui = self._make_row_ui(row)
+        row_ui.Tag = row
+        fd['card_panel'].Children.Add(row_ui)
+        self._update_footer()
+        self._refresh_status_card()
+        self._save_persisted_state()
+
+    def _card_edit_table(self, path):
+        """Reopen a Table Builder table and rewrite its .xlsx. Its rows then
+        show as needing an update, like an edited spreadsheet; Apply (or
+        the card's reload) rebuilds the schedule."""
+        import pylink_table_builder as tbl
+        fd = self._file_data.get(path, {})
+        real = fd.get('real_path', path)
+        try:
+            if not tbl.edit_existing(self, real):
+                return
+        except Exception as ex:
+            logger.error('Table Builder failed: {}'.format(ex))
+            _alert('Table Builder failed:\n\n{}'.format(ex), title='pyLink')
+            return
+        for row in fd.get('rows', []):
+            try:
+                self._check_row_status(row, path)
+            except Exception:
+                pass
+        self._refresh_status_card()
+        self._update_card_reload_indicator(path)
+
     def OnAddTables(self, sender, e):
         """+ Add Tables. For now this opens the same browse-and-load
         flow as before, files still get auto-populated the same way.
@@ -892,6 +1021,7 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
         self._filter_state = {
             'excel': True, 'word': True, 'ods': True, 'odt': True,
             'schedule': True, 'legend': True, 'drafting': True,
+            'group': self._load_ui_pref('group', False),
         }
         self._filter_tracks = {
             'excel':    self.SrcToggleExcel,
@@ -901,15 +1031,46 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
             'schedule': self.TypeToggleSchedule,
             'legend':   self.TypeToggleLegend,
             'drafting': self.TypeToggleDrafting,
+            'group':    self.GroupToggle,
         }
         self._filter_knobs = {}
         source_keys = ('excel', 'word', 'ods', 'odt')
         for key, track in self._filter_tracks.items():
             self._build_mini_toggle(track, key)
-            changed_fn = (self._apply_source_filter if key in source_keys
-                          else self._apply_type_filter)
+            if key == 'group':
+                changed_fn = self._layout_cards
+            else:
+                changed_fn = (self._apply_source_filter if key in source_keys
+                              else self._apply_type_filter)
             track.MouseLeftButtonUp += (
                 lambda s, ev, k=key, fn=changed_fn: self._toggle_filter(k, fn))
+
+    def _ui_prefs_path(self):
+        from Snippets import _userdata
+        return _userdata.user_path('pyLink', 'ui_prefs.json')
+
+    def _load_ui_pref(self, key, default):
+        """A remembered window preference (kept in .user, not in the model)."""
+        try:
+            with open(self._ui_prefs_path(), 'r') as f:
+                return _json.load(f).get(key, default)
+        except Exception:
+            return default
+
+    def _save_ui_pref(self, key, value):
+        try:
+            path = self._ui_prefs_path()
+            data = {}
+            try:
+                with open(path, 'r') as f:
+                    data = _json.load(f)
+            except Exception:
+                data = {}
+            data[key] = value
+            with open(path, 'w') as f:
+                _json.dump(data, f)
+        except Exception as ex:
+            logger.debug('ui pref save failed: {}'.format(ex))
 
     def _build_mini_toggle(self, track, key):
         """Build one mini toggle switch's knob and set its initial
@@ -962,6 +1123,8 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
             Thickness(on_offset, knob_margin, 0, knob_margin) if on
             else Thickness(knob_margin, knob_margin, 0, knob_margin))
         track.Background = on_brush if on else off_brush
+        if key == 'group':
+            self._save_ui_pref('group', bool(on))
         changed_fn()
 
     def _source_filter_key(self, path, fd=None):
@@ -1090,10 +1253,7 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
         fd['card_panel'].Children.Add(row_ui)
         self._update_footer()
         self._refresh_status_card()
-        try:
-            self.RowsScroll.ScrollToBottom()
-        except Exception:
-            pass
+        # No auto-scroll: the view stays put so rows can be added repeatedly.
 
     def OnRefresh(self, sender, e):
         for fd in self._file_data.values():
@@ -1115,16 +1275,205 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
         def all_rows():
             return [r for fd in self._file_data.values() for r in fd['rows']]
 
-        panel.Children.Add(item('Select all',
-            lambda s, ev: [setattr(r, 'Enabled', True) for r in all_rows()]))
-        panel.Children.Add(item('Deselect all',
-            lambda s, ev: [setattr(r, 'Enabled', False) for r in all_rows()]))
-        panel.Children.Add(item(u'Set all \u2192 Schedule View',
-            lambda s, ev: [setattr(r, 'ViewType', 'Schedule View')
-                           for r in all_rows()]))
-        panel.Children.Add(item(u'Set all \u2192 Legend View',
-            lambda s, ev: [setattr(r, 'ViewType', 'Legend View')
-                           for r in all_rows()]))
+        # Acts on the TICKED rows of every card.
+        self._add_batch_setters(panel, self.BatchPopup, all_rows)
+
+    # ── Batch: set one thing on every ticked row ──
+
+    def _batch_tick_all(self, state):
+        """Tick or untick every row, boxes and all."""
+        for path, fd in self._file_data.items():
+            for r in fd.get('rows', []):
+                r.Enabled = state
+                if r._enabled_cb is not None:
+                    r._enabled_cb.IsChecked = state
+            try:
+                self._update_tri_select_state(path)
+            except Exception:
+                pass
+        self._update_footer()
+        self._save_persisted_state()
+
+    def _ticked(self, rows_fn):
+        return [r for r in rows_fn() if r.Enabled and r.SourceType != 'word']
+
+    def _add_batch_setters(self, panel, popup, rows_fn):
+        """The Batch entries that set View Type, schedule Mode, Scale, Split
+        and Rows / mm on every ticked row of `rows_fn()`."""
+        def item(label, fn):
+            return self._make_menu_item(label, fn, popup)
+
+        if panel.Children.Count:
+            panel.Children.Add(self._make_menu_separator())
+        for vt in VIEW_TYPES:
+            panel.Children.Add(item(
+                u'Ticked: View Type \u2192 {}'.format(vt),
+                lambda s, ev, v=vt: self._batch_view_type(self._ticked(rows_fn), v)))
+        panel.Children.Add(self._make_menu_separator())
+        for m in SCHED_MODES:
+            panel.Children.Add(item(
+                u'Ticked: Mode \u2192 {}'.format(m),
+                lambda s, ev, v=m: self._batch_sched_mode(self._ticked(rows_fn), v)))
+        panel.Children.Add(item(
+            u'Ticked: Scale\u2026',
+            lambda s, ev: self._batch_scale(self._ticked(rows_fn))))
+        panel.Children.Add(self._make_menu_separator())
+        for m in SPLIT_MODES:
+            panel.Children.Add(item(
+                u'Ticked: Split \u2192 {}'.format(m),
+                lambda s, ev, v=m: self._batch_split_mode(self._ticked(rows_fn), v)))
+        panel.Children.Add(item(
+            u'Ticked: Rows / mm\u2026',
+            lambda s, ev: self._batch_split_value(self._ticked(rows_fn))))
+
+    def _batch_say(self, text):
+        self._set_status(text)
+        try:
+            self._refresh_status_card()
+        except Exception:
+            pass
+
+    def _batch_view_type(self, rows, vt):
+        if not rows:
+            self._batch_say('No rows are ticked.')
+            return
+        n = 0
+        for r in rows:
+            if r.ViewType == vt:
+                continue
+            cb = getattr(r, '_vt_cb', None)
+            if cb is not None:
+                cb.SelectedItem = vt          # runs the row's own handler
+            else:
+                r.ViewType = vt
+                self._mark_row_changed(r)
+            n += 1
+        self._save_persisted_state()
+        self._batch_say('View Type \u2192 {}: {} row(s) changed.'.format(vt, n))
+
+    def _batch_sched_mode(self, rows, mode):
+        rows = [r for r in rows if r.ViewType == VIEW_TYPE_SCHEDULE]
+        if not rows:
+            self._batch_say('No ticked Schedule rows.')
+            return
+        n = 0
+        for r in rows:
+            if getattr(r, 'SchedMode', SCHED_ONE) == mode:
+                continue
+            cb = getattr(r, '_sched_cb', None)
+            if cb is not None:
+                cb.SelectedItem = mode
+            else:
+                r.SchedMode = mode
+                self._mark_row_changed(r)
+            n += 1
+        self._save_persisted_state()
+        self._batch_say('Mode \u2192 {}: {} schedule row(s) changed.'.format(mode, n))
+
+    def _batch_scale(self, rows):
+        rows = [r for r in rows if r.ViewType != VIEW_TYPE_SCHEDULE]
+        if not rows:
+            self._batch_say('No ticked Drafting or Legend rows (a schedule '
+                            'has a Mode, not a Scale).')
+            return
+        text = forms.ask_for_string(default=str(getattr(rows[0], 'ViewScale', 1)),
+                                    prompt='View scale for the ticked Drafting / Legend rows (e.g. 1, 20, 50):',
+                                    title='Batch: Scale')
+        if not text:
+            return
+        try:
+            val = int(text.strip())
+            if val <= 0:
+                raise ValueError(text)
+        except Exception:
+            _alert('"{}" is not a whole number.'.format(text), title='Batch: Scale')
+            return
+        n = 0
+        for r in rows:
+            if getattr(r, 'ViewScale', 1) == val:
+                continue
+            r.ViewScale = val
+            tb = getattr(r, '_scale_tb', None)
+            if tb is not None:
+                tb.Text = str(val)
+            self._mark_row_changed(r)
+            n += 1
+        self._save_persisted_state()
+        self._batch_say('Scale {}: {} row(s) changed.'.format(val, n))
+
+    def _batch_split_mode(self, rows, mode):
+        if not rows:
+            self._batch_say('No rows are ticked.')
+            return
+        n = 0
+        for r in rows:
+            if getattr(r, 'SplitMode', SPLIT_EXCEL) == mode:
+                continue
+            cb = getattr(r, '_split_cb', None)
+            if cb is not None:
+                cb.SelectedItem = mode        # runs the row's own handler
+            else:
+                r.SplitMode = mode
+                self._mark_row_changed(r)
+            n += 1
+        self._save_persisted_state()
+        self._batch_say('Split \u2192 {}: {} row(s) changed.'.format(mode, n))
+
+    def _batch_view_name(self, rows, mode):
+        """Header dropdown on View Name: name every ticked row's view from its
+        sheet and / or range."""
+        if not rows:
+            self._batch_say('No rows are ticked.')
+            return
+        n = 0
+        for r in rows:
+            sheet, rng = (r.Sheet or '').strip(), (r.NamedRange or '').strip()
+            if mode == VIEW_NAME_RANGE:
+                new = rng
+            elif mode == VIEW_NAME_SHEET:
+                new = sheet
+            else:
+                new = u'{} - {}'.format(sheet, rng) if sheet and rng else (sheet or rng)
+            if not new or new == r.ViewName:
+                continue
+            r.ViewName = new
+            r._name_auto = (mode == VIEW_NAME_RANGE)
+            tb = getattr(r, '_vn_textbox', None)
+            if tb is not None:
+                tb.Text = new
+            self._mark_row_changed(r)
+            n += 1
+        try:
+            self._revalidate_all_view_name_boxes()
+        except Exception:
+            pass
+        self._save_persisted_state()
+        self._batch_say('View Name: {} row(s) renamed.'.format(n))
+
+    def _batch_split_value(self, rows):
+        rows = [r for r in rows
+                if getattr(r, 'SplitMode', SPLIT_EXCEL) in (SPLIT_ROWS, SPLIT_HEIGHT)]
+        if not rows:
+            self._batch_say('No ticked rows are set to split by Rows or Height.')
+            return
+        text = forms.ask_for_string(default=str(getattr(rows[0], 'SplitValue', '') or ''),
+                                    prompt='Rows per part (Rows) or max part height in mm (Height), for the ticked rows:',
+                                    title='Batch: Rows / mm')
+        if not text:
+            return
+        n = 0
+        for r in rows:
+            tb = getattr(r, '_split_value_tb', None)
+            if tb is None:
+                continue
+            old = getattr(r, 'SplitValue', '')
+            tb.Text = text.strip()
+            self._split_value_changed(tb, None)       # validates and stores it
+            if getattr(r, 'SplitValue', '') != old:
+                self._mark_row_changed(r)
+                n += 1
+        self._save_persisted_state()
+        self._batch_say('Rows / mm: {} row(s) changed.'.format(n))
 
     def OnMenuOpened(self, sender, e):
         """MenuPopup's own Opened event - fires right as the hamburger
@@ -1139,10 +1488,8 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
 
         panel.Children.Add(item(u'Edit Section Groups\u2026',
             lambda s, ev: self._open_group_settings_editor()))
-        panel.Children.Add(item(u'Word Text Size\u2026',
+        panel.Children.Add(item(u'Text Map\u2026',
             lambda s, ev: self._open_word_text_settings_editor()))
-        panel.Children.Add(item(u'Default Font\u2026',
-            lambda s, ev: self._open_default_font_editor()))
         panel.Children.Add(self._make_menu_separator())
         panel.Children.Add(item(u'\U0001F9F9  Purge Unused Text Types',
             self._menu_purge_text_types_click))
@@ -1342,9 +1689,9 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
         if not changed:
             _alert('No text heights changed.', title=title)
             return
-        _alert(u'{0} text height(s) updated:\n\n{1}\n\nRebuild a schedule, '
-               u'or use Reset Cell Sizes on one already built, to see the '
-               u'new size.'.format(len(changed), u'\n'.join(changed)),
+        _alert(u'{0} text height(s) updated:\n\n{1}\n\nRebuild a schedule '
+               u'(Apply) to see the new size.'.format(
+                   len(changed), u'\n'.join(changed)),
                title=title)
 
     def _open_default_font_editor(self):
@@ -1447,7 +1794,7 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
             github_issue_url('pyLink', os.path.dirname(os.path.abspath(__file__))),
             title='Report an issue')
 
-    ABOUT_URL = 'https://seed43.org/pylink/'
+    ABOUT_URL = 'https://seed43.org/tips/pylink'
 
     def _menu_about_click(self, sender, e):
         """Open this tool's own page, the way pyTransmit and pyFilter do."""
@@ -1460,8 +1807,36 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
         self.Close()
 
     def OnApply(self, sender, e):
+        if getattr(self, '_save_dirty', False):
+            self._flush_persisted_state()       # settle pending edits first
         all_rows = [r for fd in self._file_data.values()
                     for r in fd['rows'] if r.Enabled]
+
+        # Apply only what needs it: a row that is already 'success' (green,
+        # matches its Excel range) is left alone. Hold Shift to re-apply
+        # every checked row. Rows sharing one view (combined legend/drafting
+        # runs) are rebuilt as a unit, so one changed row brings its whole
+        # run with it.
+        try:
+            from System.Windows.Input import Keyboard, ModifierKeys
+            _force = bool(Keyboard.Modifiers & ModifierKeys.Shift)
+        except Exception:
+            _force = False
+        if not _force:
+            _needed = [r for r in all_rows if r.Status != 'success']
+            _keep = set(id(r) for r in _needed)
+            for r in _needed:
+                if r.SourceType != 'word':
+                    for sib in self._run_siblings(r):
+                        _keep.add(id(sib))
+            _total_checked = len(all_rows)
+            all_rows = [r for r in all_rows if id(r) in _keep]
+            if not all_rows:
+                self._set_status(
+                    'Nothing to update - all {} checked rows are up to date. '
+                    'Hold Shift while clicking Apply to re-apply all.'.format(
+                        _total_checked))
+                return
         # Cards that have rows but none of them checked — these get
         # silently skipped below with no per-row error to explain why,
         # so surface them in the status message instead.
@@ -1648,7 +2023,11 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
             tr.sheet_name  = row.Sheet
             tr.view_type   = row.ViewType
             tr.view_scale  = getattr(row, 'ViewScale', 1)
+            tr.split_mode  = getattr(row, 'SplitMode', SPLIT_EXCEL)
+            tr.split_value = getattr(row, 'SplitValue', '')
             tr.native_scale = self._row_native_scale(row)
+            tr.body_pt = self._row_body_pt(row)
+            tr.sched_mode  = getattr(row, 'SchedMode', SCHED_ONE)
             tr.file_path   = row.FilePath
             tr.auto_sync   = False
             tr.stack_index = _stack.get(id(row), 0)
@@ -1674,6 +2053,11 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
                     row._applied_hash = _hash_range(
                         row.FilePath, row.NamedRange, row.Sheet)
                     row._applied_at = _time.time()
+                    if result.get('view_name'):
+                        # The view was renamed in Revit: follow its name.
+                        row.ViewName = result['view_name']
+                        if row._vn_textbox is not None:
+                            row._vn_textbox.Text = row.ViewName
                     row._applied_view_name = row.ViewName
                     row._applied_view_id   = result.get('view_id')
                     if row._modified_label is not None:
@@ -1712,12 +2096,16 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
         if self._progress_bar is not None:
             self._progress_bar.Value      = 100
             import threading, System
+            # Resolved here, on the UI thread: the lambda below runs on a
+            # worker thread where the module-level name was not found.
+            _collapsed = Visibility.Collapsed
+            _bar = self._progress_bar
             def _hide():
                 import time
                 time.sleep(1.0)
-                self._progress_bar.Dispatcher.Invoke(
+                _bar.Dispatcher.Invoke(
                     System.Action(lambda: setattr(
-                        self._progress_bar, 'Visibility', Visibility.Collapsed)))
+                        _bar, 'Visibility', _collapsed)))
             threading.Thread(target=_hide).start()
         self._refresh_status_card()
 
@@ -1922,8 +2310,38 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
 
     # ── Persistence ──
 
-    def _save_persisted_state(self):
-        """Write current UI state to the pyLink shared parameter."""
+    def _save_persisted_state(self, now=False):
+        """Queue a write of the UI state to the pyLink shared parameter.
+
+        Every edit used to open a Revit transaction straight away, which is
+        what made adding a row or changing Split / Rows slow. The write now
+        waits until the edits stop for a moment (or Apply / close asks for
+        it with now=True), so a run of changes costs one write.
+        """
+        if now:
+            self._flush_persisted_state()
+            return
+        try:
+            from System.Windows.Threading import DispatcherTimer
+            from System import TimeSpan
+            t = getattr(self, '_save_timer', None)
+            if t is None:
+                t = DispatcherTimer()
+                t.Interval = TimeSpan.FromMilliseconds(1500)
+                t.Tick += lambda s, ev: self._flush_persisted_state()
+                self._save_timer = t
+            t.Stop()
+            t.Start()
+            self._save_dirty = True
+        except Exception:
+            self._flush_persisted_state()
+
+    def _flush_persisted_state(self):
+        """Write the state to the shared parameter now."""
+        t = getattr(self, '_save_timer', None)
+        if t is not None:
+            t.Stop()
+        self._save_dirty = False
         try:
             save_pylink_state(self._file_data)
         except Exception as ex:
@@ -2002,6 +2420,7 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
                     '_applied_view_name': card.get('applied_view_name', ''),
                     '_applied_at':     card.get('applied_at'),
                     'native_scale':    card.get('native_scale'),
+                    'body_pt':         card.get('body_pt'),
                 }
                 self._make_card(path)
 
@@ -2027,6 +2446,9 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
                 row._applied_at     = rdata.get('applied_at', None)
                 row._applied_view_name = rdata.get('applied_view_name', None)
                 row.ViewScale       = int(rdata.get('view_scale', 1) or 1)
+                row.SplitMode       = rdata.get('split_mode') or SPLIT_EXCEL
+                row.SchedMode       = rdata.get('sched_mode') or SCHED_ONE
+                row.SplitValue      = rdata.get('split_value', '') or ''
                 row._applied_view_id = rdata.get('applied_view_id', None)
                 # Row.__init__ defaults Enabled=False, right for a blank new
                 # row but wrong here: a restored row already has its view
@@ -2054,7 +2476,12 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
                         v = doc.GetElement(DB.ElementId(_Int64(row._applied_view_id)))
                         if v and v.IsValidObject:
                             live_name = v.Name
-                            if live_name and live_name != row.ViewName:
+                            if (live_name and live_name != row.ViewName
+                                    and (not row._applied_view_name
+                                         or row.ViewName == row._applied_view_name)):
+                                # Only follow a Revit-side rename; a name
+                                # edited in pyLink is kept and pushed to
+                                # Revit on the next Apply.
                                 row.ViewName           = live_name
                                 row._applied_view_name = live_name
                         else:
@@ -2143,16 +2570,24 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
 
             # Check if a view with this name exists
             found = False
+            _found_view = None
             for v in query.get_elements_by_class(DB.View, doc=revit.doc):
                 try:
                     if v.Name == view_name:
                         found = True
+                        _found_view = v
                         break
                 except Exception:
                     continue
 
             if not found:
                 return 'pending'
+
+            # The view is there but is the wrong kind (the row was switched
+            # between Drafting / Legend / Schedule): it needs rebuilding.
+            if (row.SourceType != 'word' and _found_view is not None
+                    and not view_matches_type(_found_view, row.ViewType)):
+                return 'sync'
 
             # View exists — compare content hash to detect changes
             try:
@@ -2313,7 +2748,11 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
                     tr.sheet_name  = _r.Sheet
                     tr.view_type   = _r.ViewType
                     tr.view_scale  = getattr(_r, 'ViewScale', 1)
+                    tr.split_mode  = getattr(_r, 'SplitMode', SPLIT_EXCEL)
+                    tr.split_value = getattr(_r, 'SplitValue', '')
                     tr.native_scale = self._row_native_scale(_r)
+                    tr.body_pt = self._row_body_pt(_r)
+                    tr.sched_mode  = getattr(_r, 'SchedMode', SCHED_ONE)
                     tr.file_path   = _r.FilePath
                     tr.auto_sync   = False
                     tr.stack_index = _stack2.get(id(_r), 0)
@@ -2335,6 +2774,10 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
                             _r._applied_hash  = _hash_range(
                                 _r.FilePath, _r.NamedRange, _r.Sheet)
                             _r._applied_at = _time.time()
+                            if _res.get('view_name'):
+                                _r.ViewName = _res['view_name']
+                                if _r._vn_textbox is not None:
+                                    _r._vn_textbox.Text = _r.ViewName
                             _r._applied_view_name = _r.ViewName
                             _r._applied_view_id   = _res.get('view_id')
                             if _r._modified_label is not None:
@@ -2372,7 +2815,7 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
     def _on_window_closing(self, sender, e):
         """Save state when window is closed so deletions are persisted."""
         try:
-            self._save_persisted_state()
+            self._save_persisted_state(now=True)
         except Exception:
             pass
 
@@ -2412,7 +2855,10 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
         when not) - no manual colour assignment needed."""
         if rb is None:
             return
-        rb.Visibility = Visibility.Visible
+        # The per-row reload is gone: reloading is done from the card (its
+        # reload button, or Batch > Reload selected). Kept hidden so the
+        # status code that still updates it needs no change.
+        rb.Visibility = Visibility.Collapsed
         rb.IsEnabled = needs_reload
         rb.ToolTip = ('Source changed - click to reload' if needs_reload
                       else 'Up to date')
@@ -2550,6 +2996,9 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
         if fd.get('unlinked'):
             display = display + u'  \u2014 unlinked'
         lbl.Text    = display
+        nl = fd.get('name_label')
+        if nl is not None:
+            nl.Text = os.path.basename(real_path)
         lbl.ToolTip = real_path
 
     # ── Per-card Batch menu ──
@@ -2582,6 +3031,18 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
         def item(label, fn):
             return self._make_menu_item(label, fn, popup)
 
+        popup_panel.Children.Add(item('Reload selected',
+            lambda s, ev: self._card_reload_selected(path)))
+        popup_panel.Children.Add(self._make_menu_separator())
+        try:
+            import pylink_table_builder as _tbl
+            _built = _tbl.is_built_table(fd.get('real_path', path))
+        except Exception:
+            _built = False
+        if _built:
+            popup_panel.Children.Add(item('Edit table',
+                lambda s, ev: self._card_edit_table(path)))
+            popup_panel.Children.Add(self._make_menu_separator())
         popup_panel.Children.Add(item('Delete selected',
             lambda s, ev: self._card_delete_selected(path)))
         popup_panel.Children.Add(self._make_menu_separator())
@@ -2597,11 +3058,11 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
         popup_panel.Children.Add(item(
             ('\u2713  ' if _combined else '') + 'Combine onto one view',
             lambda s, ev: self._toggle_combine_views(path)))
-        popup_panel.Children.Add(item('Reset Cell Sizes',
-            lambda s, ev: self._card_refit_views(path, _REFIT_RESET)))
         popup_panel.Children.Add(item('Update Cells After Resizing',
             lambda s, ev: self._card_refit_views(path, _REFIT_CURRENT)))
         popup_panel.Children.Add(self._make_menu_separator())
+        popup_panel.Children.Add(item(u'Relink to new path\u2026',
+            lambda s, ev: self._card_change_source(path)))
         popup_panel.Children.Add(item('Open File',
             lambda s, ev: self._card_open_file(path)))
         popup_panel.Children.Add(item('Open Folder',
@@ -2658,11 +3119,29 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
             logger.debug('progress popup close: {}'.format(ex))
 
     def _row_native_scale(self, row):
-        """The schedule scale of the card a row belongs to."""
+        """The scale override of the card a row belongs to (None = auto)."""
         for fd in self._file_data.values():
             if row in fd.get('rows', ()):
                 return card_native_scale(fd)
-        return DEFAULT_NATIVE_SCALE
+        return None
+
+    def _row_body_pt(self, row):
+        """The body text size (pt) the scale of a row's card is matched to:
+        the card's override, else the size most rows use across ALL the
+        ranges of the card (one answer for the whole document)."""
+        for fd in self._file_data.values():
+            if row in fd.get('rows', ()):
+                override = card_body_pt(fd)
+                if override is not None:
+                    return override
+                try:
+                    from pylink_excel import detect_card_body_pt
+                    ticked = [r for r in fd.get('rows', ()) if r.Enabled]
+                    return detect_card_body_pt(ticked or fd.get('rows', ()))
+                except Exception as ex:
+                    logger.debug('card body size: {}'.format(ex))
+                return None
+        return None
 
     def _toggle_combine_views(self, path):
         """Card menu -> Combine onto one view.
@@ -2829,6 +3308,10 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
             nr.ViewType   = row.ViewType
             nr.ColNo      = row.ColNo
             nr.Enabled    = row.Enabled
+            nr.ViewScale  = getattr(row, 'ViewScale', 1)
+            nr.SplitMode  = getattr(row, 'SplitMode', SPLIT_EXCEL)
+            nr.SplitValue = getattr(row, 'SplitValue', '')
+            nr.SchedMode  = getattr(row, 'SchedMode', SCHED_ONE)
             new_fd['rows'].append(nr)
             row_ui = self._make_row_ui(nr)
             row_ui.Tag = nr
@@ -2863,6 +3346,216 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
         self._update_card_link_badge(path)
         self._save_persisted_state()
         self._set_status('Path storage: {}'.format(fd['path_mode']))
+
+    # -- Card list: sort by file name, optionally under XL / W parents --
+
+    def _flatten_arrow_button(self, btn):
+        """Card collapse toggle: just the arrow glyph, the same one the Group
+        headers use, with no round chrome."""
+        try:
+            from System.Windows.Markup import XamlReader
+            btn.Template = XamlReader.Parse(
+                '<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/'
+                '2006/xaml/presentation" TargetType="ToggleButton">'
+                '<Border Background="Transparent" Padding="2,4">'
+                '<ContentPresenter HorizontalAlignment="Center" '
+                'VerticalAlignment="Center"/></Border></ControlTemplate>')
+        except Exception:
+            pass
+        btn.Foreground = hb('#F4FAFF')
+        btn.Width = 22
+        btn.Height = 24
+        btn.Background = Brushes.Transparent
+        btn.BorderThickness = Thickness(0)
+
+    def _slim_card(self, outer):
+        """Card spacing to match the Group header: tighter padding and gap."""
+        outer.Padding = Thickness(12, 8, 12, 8)
+        outer.Margin = Thickness(0, 0, 0, 8)
+
+    def _card_group_key(self, card):
+        ext = os.path.splitext(str(card.Tag or ''))[1].lower()
+        return 'W' if ext in ('.docx', '.doc', '.odt') else 'XL'
+
+    def _sort_cards(self):
+        """Kept for the callers that add a card: lay the list out again."""
+        self._layout_cards()
+
+    def _layout_cards(self):
+        """Put the cards in file-name order (45.01 before 45.02 ..., numbers
+        compared as numbers, case ignored). With the Group toggle on they
+        sit under an Excel (XL) and a Word (W) parent that expands and
+        collapses. Only where the cards sit changes; they are the same
+        objects, so filters and edits are untouched."""
+        import re as _re
+
+        def key(card):
+            name = os.path.basename(str(card.Tag or '')).lower()
+            return [(0, int(t), '') if t.isdigit() else (1, 0, t)
+                    for t in _re.split(r'(\d+)', name) if t != '']
+
+        try:
+            boxes = getattr(self, '_group_boxes', None)
+            if boxes is None:
+                boxes = self._group_boxes = {}
+            group_boxes = set(id(g['box']) for g in boxes.values())
+            cards = [ch for ch in list(self.CardsPanel.Children)
+                     if id(ch) not in group_boxes]
+            for g in boxes.values():
+                cards.extend(list(g['body'].Children))
+                g['body'].Children.Clear()
+            self.CardsPanel.Children.Clear()
+            cards = sorted(cards, key=key)
+            if not self._filter_state.get('group'):
+                for c in cards:
+                    self.CardsPanel.Children.Add(c)
+                return
+            for gk in ('XL', 'W'):
+                mine = [c for c in cards if self._card_group_key(c) == gk]
+                if not mine:
+                    continue
+                g = boxes.get(gk) or self._make_group_box(gk)
+                boxes[gk] = g
+                for c in mine:
+                    g['body'].Children.Add(c)
+                g['count'].Text = u'  ({})'.format(len(mine))
+                self.CardsPanel.Children.Add(g['box'])
+        except Exception as ex:
+            logger.debug('card layout failed: {}'.format(ex))
+
+    def _make_group_box(self, gkey):
+        """The parent dropdown for the XL or W cards."""
+        box = StackPanel()
+        box.Orientation = Orientation.Vertical
+        box.Margin = Thickness(0, 0, 0, 10)
+
+        head = Border()
+        head.Background = (self.TryFindResource('BrushCardBg') or hb('#2B3240'))
+        head.CornerRadius = CornerRadius(8)
+        head.Padding = Thickness(12, 8, 12, 8)
+        head.Cursor = Cursors.Hand
+        row = StackPanel()
+        row.Orientation = Orientation.Horizontal
+        head.Child = row
+
+        arrow = TextBlock()
+        arrow.Text = u'\u25BC'
+        arrow.FontSize = 11
+        arrow.Foreground = hb('#F4FAFF')
+        arrow.VerticalAlignment = VerticalAlignment.Center
+        arrow.Margin = Thickness(0, 0, 10, 0)
+        row.Children.Add(arrow)
+
+        badge = Border()
+        badge.Width = 24
+        badge.Height = 24
+        badge.CornerRadius = CornerRadius(4)
+        badge.Background = hb(SRC_COLOURS.get('xl' if gkey == 'XL' else 'word', '#555'))
+        badge.Margin = Thickness(0, 0, 10, 0)
+        bl = TextBlock()
+        bl.Text = gkey
+        bl.FontSize = 9
+        bl.FontWeight = FontWeights.Bold
+        bl.Foreground = hb('#FFFFFF')
+        bl.HorizontalAlignment = HorizontalAlignment.Center
+        bl.VerticalAlignment = VerticalAlignment.Center
+        badge.Child = bl
+        row.Children.Add(badge)
+
+        title = TextBlock()
+        title.Text = 'Excel files' if gkey == 'XL' else 'Word files'
+        title.FontSize = 14
+        title.FontWeight = FontWeights.SemiBold
+        title.Foreground = hb('#FFFFFF')
+        title.VerticalAlignment = VerticalAlignment.Center
+        row.Children.Add(title)
+        count = TextBlock()
+        count.FontSize = 11
+        count.Foreground = hb('#F4FAFF')
+        count.Opacity = 0.6
+        count.VerticalAlignment = VerticalAlignment.Center
+        row.Children.Add(count)
+        box.Children.Add(head)
+
+        body = StackPanel()
+        body.Orientation = Orientation.Vertical
+        body.Margin = Thickness(0, 8, 0, 0)
+        box.Children.Add(body)
+
+        def _toggle(s, ev):
+            opening = (body.Visibility != Visibility.Visible)
+            body.Visibility = Visibility.Visible if opening else Visibility.Collapsed
+            arrow.Text = u'\u25BC' if opening else u'\u25B6'
+        head.MouseLeftButtonUp += _toggle
+        return {'box': box, 'body': body, 'count': count}
+
+    def _card_change_source(self, path):
+        """Card menu -> Relink to new path: point this card at a different
+        file (a moved or renamed copy of the same workbook) and keep its
+        rows. Every row's sheet and range must exist in the new file, or
+        nothing changes. Rows are re-checked against the new content, so
+        they show blue where it differs."""
+        title = 'Relink to new path'
+        fd = self._file_data.get(path)
+        if fd is None:
+            return
+        old = fd.get('real_path', path)
+        if fd.get('source_type') == 'word':
+            _alert('Relink works on spreadsheet cards.', title=title)
+            return
+        new = forms.pick_file(
+            files_filter='Spreadsheets (*.xlsx;*.ods)|*.xlsx;*.ods|All files (*.*)|*.*',
+            init_dir=os.path.dirname(old) if old else '')
+        if not new:
+            return
+        new = os.path.normpath(new)
+        if new == os.path.normpath(old):
+            return
+        try:
+            wb = get_named_ranges_from_workbook(new)
+        except Exception as ex:
+            _alert('Could not read that file:\n{}'.format(ex), title=title)
+            return
+        sheets = wb.get('sheets', [])
+        srmap = wb.get('sheet_ranges', {})
+        if not srmap:
+            all_r = wb.get('named_ranges', [])
+            srmap = dict((s, all_r) for s in sheets)
+        missing = []
+        for r in fd.get('rows', []):
+            if r.Sheet not in srmap:
+                missing.append(u'{}: sheet "{}"'.format(r.ViewName or r.NamedRange, r.Sheet))
+            elif r.NamedRange not in srmap.get(r.Sheet, []):
+                missing.append(u'{}: range "{}" on "{}"'.format(
+                    r.ViewName or r.NamedRange, r.NamedRange, r.Sheet))
+        if missing:
+            _alert(u'The new file is missing {} thing(s) these rows use, so '
+                   u'nothing was changed:\n\n{}'.format(
+                       len(missing), u'\n'.join(missing[:12])
+                       + (u'\n...' if len(missing) > 12 else u'')),
+                   title=title)
+            return
+        fd['real_path'] = new
+        fd['sheets'] = sheets
+        fd['sheet_range_map'] = srmap
+        fd['unlinked'] = False
+        for r in fd.get('rows', []):
+            r.FilePath = new
+            r._unlinked = False
+            r._sheets = sheets
+            r._sheet_range_map = srmap
+            r.LastModified = r._mtime(new)
+            r.Status = self._check_row_status(r, path)
+            try:
+                if r._dot is not None:
+                    r._dot.Fill = hb(STATUS_COLOURS.get(r.Status, '#6B7280'))
+                self._set_sync_btn_state(r._refresh_btn, r.Status == 'sync')
+            except Exception:
+                pass
+        self._update_card_link_badge(path)
+        self._refresh_status_card()
+        self._save_persisted_state()
+        self._set_status('Relinked to {}'.format(os.path.basename(new)))
 
     def _card_open_file(self, path):
         fd = self._file_data.get(path)
@@ -2956,6 +3649,16 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
                             break
                     except Exception:
                         continue
+                # "<name> (2)", "(3)"... : the extra schedules a row builds
+                # when it makes a schedule per part (only pyLink's own)
+                for v in list(query.get_elements_by_class(DB.ViewSchedule, doc=doc)):
+                    try:
+                        if (v.Name.startswith(view_name + ' (')
+                                and get_view_pylink_data(v)):
+                            doc.Delete(v.Id)
+                            removed += 1
+                    except Exception:
+                        continue
                 row.Status          = 'pending'
                 row._applied_hash   = None
                 row._applied_mtime  = None
@@ -2965,6 +3668,60 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
         self._set_status('Removed {} view(s)'.format(removed))
         self._refresh_status_card()
         self._save_persisted_state()
+
+    def _card_reload_selected(self, path):
+        """Card Batch > Reload selected: reload the ticked rows of this card
+        that have an update (the blue ones). Up-to-date rows are left alone."""
+        fd = self._file_data.get(path)
+        if fd is None:
+            return
+        ticked = [r for r in fd.get('rows', []) if r.Enabled]
+        if not ticked:
+            self._set_status('No rows are ticked in this card.')
+            return
+        rows = [r for r in ticked if r.Status == 'sync']
+        if not rows:
+            self._set_status('The ticked rows are already up to date.')
+            return
+
+        class _FakeSender(object):
+            def __init__(self, tag):
+                self.Tag = tag
+
+        for row in rows:
+            self._refresh_row_click(_FakeSender(row), None)
+        self._update_card_reload_indicator(path)
+
+    def _style_card_reload_btn(self, btn):
+        """The card's reload button: a bare round button with no backing of
+        its own, so it sits on the card colour. It turns green only while
+        something in the card needs reloading (see _paint_card_reload)."""
+        try:
+            from System.Windows.Markup import XamlReader
+            btn.Template = XamlReader.Parse(
+                '<ControlTemplate xmlns="http://schemas.microsoft.com/winfx/'
+                '2006/xaml/presentation" TargetType="Button">'
+                '<Border Background="{TemplateBinding Background}" '
+                'CornerRadius="14" Width="28" Height="28">'
+                '<ContentPresenter HorizontalAlignment="Center" '
+                'VerticalAlignment="Center"/></Border></ControlTemplate>')
+        except Exception:
+            pass
+        btn.Width = 28
+        btn.Height = 28
+        btn.BorderThickness = Thickness(0)
+        self._paint_card_reload(btn, False)
+
+    def _paint_card_reload(self, btn, needs_reload):
+        """Green when there is an update to load, otherwise no background."""
+        btn.IsEnabled = needs_reload
+        if needs_reload:
+            btn.Background = (self.TryFindResource('BrushPrimaryGreen')
+                              or hb('#208A3C'))
+            btn.Opacity = 1.0
+        else:
+            btn.Background = Brushes.Transparent
+            btn.Opacity = 0.55
 
     def _card_reload_click(self, sender, e):
         """Reapply every row in this card that's currently flagged as
@@ -2999,7 +3756,7 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
         needs_reload = any(r.Status == 'sync' for r in fd.get('rows', []))
         btn = fd.get('reload_btn')
         if btn is not None:
-            btn.IsEnabled = needs_reload
+            self._paint_card_reload(btn, needs_reload)
             btn.ToolTip = ('Click to reload rows that need updating'
                             if needs_reload else 'All rows up to date')
         if fd.get('source_type') == 'word':

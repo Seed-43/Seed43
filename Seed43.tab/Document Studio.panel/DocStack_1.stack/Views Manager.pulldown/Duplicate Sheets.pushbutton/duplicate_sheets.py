@@ -10,6 +10,7 @@
 # the new sheet with its model where the original's is, and the same rotation
 # and title position.
 
+import re
 import time
 
 from pyrevit import revit, DB, forms, script
@@ -157,6 +158,43 @@ def unique_sheet_number(base_number):
         counter += 1
 
 
+def sequence_sheet_number(source_number, pattern=None):
+    """Next free sheet number continuing the sequence of source_number.
+
+    Without a pattern the trailing digits of the source number are counted
+    on:  45.03.01 -> 45.03.02,  S2001 -> S2002,  A-09 -> A-10.
+    With a pattern such as 45.03.xx or S20xx the text before the x's is the
+    fixed part and the x's set the digit width; the count carries on from
+    the source number when it starts with that fixed part, otherwise from 1.
+    Returns None when no sequence can be read (the caller falls back to
+    Revit's own numbering).
+    """
+    if pattern:
+        m = re.match(r"^(.*?)([xX#]+)$", pattern.strip())
+        if not m:
+            return None
+        prefix, width = m.group(1), len(m.group(2))
+        tail = source_number[len(prefix):]
+        if source_number.lower().startswith(prefix.lower()) and tail.isdigit():
+            counter = int(tail)
+        else:
+            counter = 0
+    else:
+        m = re.match(r"^(.*?)(\d+)$", source_number)
+        if not m:
+            return None
+        prefix, width = m.group(1), len(m.group(2))
+        counter = int(m.group(2))
+
+    existing = _existing_sheet_numbers()
+    while True:
+        counter += 1
+        candidate = prefix + str(counter).zfill(width)
+        if candidate not in existing:
+            existing.add(candidate)
+            return candidate
+
+
 def unique_view_name(base_name):
     """Return base_name + suffix that does not clash with existing view names."""
     existing = _existing_view_names()
@@ -279,9 +317,95 @@ def copy_writable_parameters(source, target, skip_names=None):
             pass
 
 
+def _element_key(element, view):
+    """Identify an element by what it is and where it sits in the view, so the
+    same element can be found again in a duplicate of that view."""
+    try:
+        box = element.get_BoundingBox(view)
+    except Exception:
+        box = None
+    where = (round(box.Min.X, 4), round(box.Min.Y, 4),
+             round(box.Max.X, 4), round(box.Max.Y, 4)) if box else None
+    return (element.GetType().Name, eid_int(element.GetTypeId()), where)
+
+
+def match_view_graphics(source, target):
+    """Carry the source view's hidden-line and graphic settings to its copy.
+
+    Show Hidden Lines is set outright (it can be missing from Properties in
+    a drafting view, so the parameter copy can miss it). Per-element graphic
+    overrides are not kept by Duplicate with Detailing, so each override is
+    re-applied to the matching element of the copy.
+    """
+    prm = DB.BuiltInParameter.VIEW_SHOW_HIDDEN_LINES
+    try:
+        sp, tp = source.get_Parameter(prm), target.get_Parameter(prm)
+        if sp is not None and tp is not None and not tp.IsReadOnly:
+            if tp.AsInteger() != sp.AsInteger():
+                tp.Set(sp.AsInteger())
+    except Exception:
+        pass
+
+    try:
+        src_els = [e for e in DB.FilteredElementCollector(doc, source.Id)
+                              .WhereElementIsNotElementType()
+                   if e.OwnerViewId == source.Id]
+        overridden = []
+        for e in src_els:
+            ogs = source.GetElementOverrides(e.Id)
+            if _has_overrides(ogs):
+                overridden.append((e, ogs))
+        if not overridden:
+            return 0
+
+        pool = {}
+        for e in DB.FilteredElementCollector(doc, target.Id) \
+                   .WhereElementIsNotElementType():
+            if e.OwnerViewId == target.Id:
+                pool.setdefault(_element_key(e, target), []).append(e)
+        for lst in pool.values():
+            lst.sort(key=lambda x: eid_int(x.Id))
+
+        applied = 0
+        for e, ogs in sorted(overridden, key=lambda p: eid_int(p[0].Id)):
+            lst = pool.get(_element_key(e, source))
+            if lst:
+                target.SetElementOverrides(lst.pop(0).Id, ogs)
+                applied += 1
+        return applied
+    except Exception:
+        return 0
+
+
+def _has_overrides(ogs):
+    """True when an OverrideGraphicSettings changes anything."""
+    def vid(x):
+        return eid_int(x)
+    return bool(
+        ogs.Halftone
+        or ogs.Transparency != 0
+        or ogs.ProjectionLineWeight != -1
+        or ogs.CutLineWeight != -1
+        or vid(ogs.ProjectionLinePatternId) != -1
+        or vid(ogs.CutLinePatternId) != -1
+        or vid(ogs.SurfaceForegroundPatternId) != -1
+        or vid(ogs.SurfaceBackgroundPatternId) != -1
+        or (ogs.ProjectionLineColor is not None and ogs.ProjectionLineColor.IsValid)
+        or (ogs.CutLineColor is not None and ogs.CutLineColor.IsValid)
+        or (ogs.SurfaceForegroundPatternColor is not None
+            and ogs.SurfaceForegroundPatternColor.IsValid)
+        or (ogs.SurfaceBackgroundPatternColor is not None
+            and ogs.SurfaceBackgroundPatternColor.IsValid))
+
+
 # ── Collect selection ─────────────────────────────────────────────────────────
 
-selected_elements = revit.get_selection().elements
+# A caller that runs this file (e.g. Nagel Working) can set PRESET in the
+# globals to skip every dialog: {"sheets": [ViewSheet], "copies": "3"}. It means
+# Duplicate with Views + with Detailing, continue the sequence, keep detail numbers.
+PRESET = globals().get("PRESET")
+
+selected_elements = PRESET["sheets"] if PRESET else revit.get_selection().elements
 
 sheets = [e for e in selected_elements if isinstance(e, DB.ViewSheet)
           and not e.IsPlaceholder]
@@ -323,7 +447,7 @@ if views:
         "VIEWS: Duplicate as Dependent",
     ]
 
-selected_option = forms.CommandSwitchWindow.show(
+selected_option = "SHEETS: Duplicate with Views" if PRESET else forms.CommandSwitchWindow.show(
     options,
     message="Select duplication mode  "
             "({} sheet(s), {} view(s) selected):".format(len(sheets), len(views))
@@ -338,7 +462,7 @@ if not selected_option:
 view_dup_option = DB.ViewDuplicateOption.WithDetailing  # sensible default
 
 if selected_option == "SHEETS: Duplicate with Views" and sheets:
-    view_mode = forms.CommandSwitchWindow.show(
+    view_mode = "Duplicate with Detailing" if PRESET else forms.CommandSwitchWindow.show(
         ["Duplicate", "Duplicate with Detailing"],
         message="How should the views placed on the sheet(s) be duplicated?"
     )
@@ -349,6 +473,80 @@ if selected_option == "SHEETS: Duplicate with Views" and sheets:
         if view_mode == "Duplicate with Detailing"
         else DB.ViewDuplicateOption.Duplicate
     )
+
+# ── How many copies ───────────────────────────────────────────────────────────
+
+copies_text = PRESET["copies"] if PRESET else forms.ask_for_string(
+    default="1",
+    prompt="How many copies of each selected sheet / view?",
+    title="Duplicate Sheets / Views"
+)
+if copies_text is None:
+    script.exit()
+try:
+    copies = int(copies_text.strip())
+except ValueError:
+    copies = 0
+if copies < 1:
+    forms.alert("Enter a whole number of 1 or more.",
+                title="Duplicate Sheets / Views", exitscript=True)
+
+# ── Sheet numbering and detail numbers (sheet modes only) ─────────────────────
+
+NUM_REVIT = "Revit default  (45.03.01 -> 45.03.01 (1))"
+NUM_CONTINUE = "Continue the sequence  (45.03.01 -> 45.03.02)"
+NUM_PATTERN = "Numbering pattern  (e.g. 45.03.xx or S20xx)"
+
+number_mode = NUM_REVIT
+number_pattern = None
+keep_detail_numbers = False
+
+if sheets and selected_option.startswith("SHEETS"):
+    number_mode = NUM_CONTINUE if PRESET else forms.CommandSwitchWindow.show(
+        [NUM_REVIT, NUM_CONTINUE, NUM_PATTERN],
+        message="How should the new sheets be numbered?"
+    )
+    if not number_mode:
+        script.exit()
+    if number_mode == NUM_PATTERN:
+        number_pattern = forms.ask_for_string(
+            default="45.03.xx",
+            prompt="Pattern: fixed text then x's for the digits "
+                   "(45.03.xx, S20xx). Each new sheet continues from the "
+                   "number of the sheet it is copied from.",
+            title="Sheet numbering pattern"
+        )
+        if not number_pattern or not re.match(r"^(.*?)([xX#]+)$",
+                                              number_pattern.strip()):
+            forms.alert("The pattern must end in x's, for example 45.03.xx.",
+                        title="Sheet numbering pattern", exitscript=True)
+
+if selected_option == "SHEETS: Duplicate with Views" and sheets:
+    dn_mode = "Keep the original detail numbers" if PRESET else forms.CommandSwitchWindow.show(
+        ["Keep the original detail numbers",
+         "Reset detail numbers (Revit numbers them on the new sheet)"],
+        message="Detail numbers of the views placed on the new sheets:"
+    )
+    if not dn_mode:
+        script.exit()
+    keep_detail_numbers = dn_mode.startswith("Keep")
+
+
+def new_sheet_number(source):
+    """The number for a copy of source, by the chosen numbering mode."""
+    if number_mode == NUM_CONTINUE:
+        found = sequence_sheet_number(source.SheetNumber)
+    elif number_mode == NUM_PATTERN:
+        found = sequence_sheet_number(source.SheetNumber, number_pattern)
+    else:
+        found = None
+    return found or unique_sheet_number(source.SheetNumber)
+
+
+# One job per copy, kept in selection order so a copy of sheet A is
+# numbered before the copies of sheet B.
+sheet_jobs = [s for s in sheets for _i in range(copies)]
+view_jobs = [v for v in views for _i in range(copies)]
 
 # ── Execute ───────────────────────────────────────────────────────────────────
 
@@ -372,7 +570,7 @@ try:
             "SHEETS: Duplicate with Sheet Detailing",
             "SHEETS: Duplicate with Views",
         ):
-            for sheet in sheets:
+            for sheet in sheet_jobs:
                 try:
                     src_tbs = get_title_blocks(sheet)
                     tb_type_id = (src_tbs[0].GetTypeId() if src_tbs
@@ -385,7 +583,7 @@ try:
                         new_sheet = DB.ViewSheet.CreatePlaceholder(doc)
 
                     # New sheet number only -- all other params copied from original
-                    new_sheet.SheetNumber = unique_sheet_number(sheet.SheetNumber)
+                    new_sheet.SheetNumber = new_sheet_number(sheet)
                     print_dim("Source sheet: {} | {}".format(
                         sheet.SheetNumber, sheet.Name))
 
@@ -461,18 +659,16 @@ try:
                                     print_debug("annotation_ids count: {}".format(
                                         annotation_ids.Count))
 
-                                # Offset = src_origin - dst_origin so annotations
-                                # land correctly relative to the new title block
-                                copy_transform = (
-                                    DB.Transform.CreateTranslation(tb_offset)
-                                    if src_tbs and dst_tbs
-                                    else DB.Transform.Identity)
-
+                                # NOTE: no translation. The new title block was
+                                # already moved onto the source's origin above, so
+                                # both sheets share one coordinate frame. Moving the
+                                # annotations by tb_offset as well shifted them by
+                                # the offset twice (red sheet note landed ~85 mm up).
                                 DB.ElementTransformUtils.CopyElements(
                                     sheet,
                                     annotation_ids,
                                     new_sheet,
-                                    copy_transform,
+                                    DB.Transform.Identity,
                                     DB.CopyPasteOptions()
                                 )
                             except Exception as ce:
@@ -520,6 +716,8 @@ try:
                             except Exception:
                                 pass
 
+                            match_view_graphics(original_view, new_view)
+
                             # Place on the new sheet, then line it up with the
                             # original: see match_viewport for why not by box.
                             try:
@@ -533,6 +731,16 @@ try:
                                     new_vp.ChangeTypeId(vp.GetTypeId())
                                 except Exception:
                                     pass
+
+                                if keep_detail_numbers:
+                                    try:
+                                        src_dn = vp.get_Parameter(
+                                            DB.BuiltInParameter.VIEWPORT_DETAIL_NUMBER)
+                                        new_vp.get_Parameter(
+                                            DB.BuiltInParameter.VIEWPORT_DETAIL_NUMBER
+                                        ).Set(src_dn.AsString())
+                                    except Exception:
+                                        pass    # leave Revit's own number
 
                                 how = match_viewport(vp, new_vp)
                                 print_debug("viewport {} aligned by {}".format(
@@ -575,7 +783,7 @@ try:
             }
             dup_op = dup_map[selected_option]
 
-            for view in views:
+            for view in view_jobs:
                 try:
                     new_id = duplicate_view(view, dup_op)
                     if new_id is None:
@@ -594,6 +802,8 @@ try:
                         new_view.Name = unique_view_name(view.Name)
                     except Exception:
                         pass
+
+                    match_view_graphics(view, new_view)
 
                     new_element_ids.append(new_id)
                     view_count += 1

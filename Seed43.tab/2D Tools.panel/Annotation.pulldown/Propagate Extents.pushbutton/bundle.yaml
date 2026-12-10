@@ -1,0 +1,21 @@
+title: "Propagate Extents"
+author: "𝐒𝐄𝐄𝐃𝟒𝟑"
+tooltip: >
+  __________________________________________________________________
+
+  Description:
+
+  Makes grids and levels in other views look the same as in this one:
+  which bubbles show, 2D or 3D ends, where the 2D ends sit and any bubble
+  elbows. Unlike Revit's own Propagate Extents, this works between plans on
+  different levels and in views with a crop region or scope box.
+
+  Run it in the view to copy from, or on its sheet. Grids or levels you
+  have selected are used; otherwise it asks you to pick them or to take
+  every grid and level in the view. Then tick the target views, as in
+  Revit's own dialog; the box under the list shows only views at the
+  same scale. The whole run is one undo.
+
+  __________________________________________________________________
+min_revit_ver: 2022
+max_revit_ver: 2026

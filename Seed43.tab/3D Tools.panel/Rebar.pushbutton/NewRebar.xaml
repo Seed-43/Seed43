@@ -1,0 +1,129 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Rebar"
+        Width="1400"
+        Height="820"
+        ShowInTaskbar="False"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource BrushWindowBg}"
+        TextElement.FontFamily="Segoe UI">
+
+    <!-- Styles come from lib/Snippets/Seed43Styles.xaml, merged in by script.py
+         after this file loads. The rows of the form, the tree and the
+         drawings are built in code from lib/Snippets/_rebar_spec.py. -->
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="56" CornerRadius="10" GlassFrameThickness="0"
+                             ResizeBorderThickness="0" UseAeroCaptionButtons="False"/>
+    </shell:WindowChrome.WindowChrome>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="56"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- HEADER -->
+        <Border Grid.Row="0" Background="{DynamicResource BrushHeaderBg}" CornerRadius="10,10,12,12">
+            <Grid Margin="20,0">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Image x:Name="header_icon" Width="{DynamicResource SizeTopBarLogo}"
+                           Height="{DynamicResource SizeTopBarLogo}" Margin="0,0,10,0"/>
+                    <TextBlock Text="New " Foreground="{DynamicResource BrushPrimaryGreen}"
+                               FontWeight="Bold" FontSize="24" VerticalAlignment="Center"/>
+                    <TextBlock Text="Rebar" Foreground="{DynamicResource BrushTextPrimary}"
+                               FontWeight="Bold" FontSize="24" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="header_subtitle_tb" Text="| All hosts" MinWidth="110"
+                               Foreground="{DynamicResource BrushTextPrimary}" FontSize="16" FontWeight="SemiBold"
+                               Opacity="0.55" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+                <Button Content="&#x2715;" HorizontalAlignment="Right"
+                        Style="{DynamicResource CloseButtonStyle}"
+                        shell:WindowChrome.IsHitTestVisibleInChrome="True" Click="close_clicked"/>
+            </Grid>
+        </Border>
+
+        <!-- BODY -->
+        <Grid Grid.Row="1" Margin="16,12,16,16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- the hosts -->
+            <StackPanel x:Name="host_bar" Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,10"/>
+
+            <Grid x:Name="host_grid" Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="210" MinWidth="120"/>
+                    <ColumnDefinition Width="10"/>
+                    <ColumnDefinition Width="470" MinWidth="260"/>
+                    <ColumnDefinition Width="10"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- the tree -->
+                <Border Grid.Column="0" Style="{DynamicResource CardStyle}" Padding="8">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Style="{DynamicResource MacScrollViewer}">
+                        <StackPanel x:Name="tree_panel"/>
+                    </ScrollViewer>
+                </Border>
+                <GridSplitter Grid.Column="1" Width="10" HorizontalAlignment="Stretch" Background="Transparent"/>
+
+                <!-- the fields of the selected section -->
+                <Border Grid.Column="2" Style="{DynamicResource CardStyle}" Padding="12">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Style="{DynamicResource MacScrollViewer}">
+                        <StackPanel x:Name="form_panel"/>
+                    </ScrollViewer>
+                </Border>
+                <GridSplitter Grid.Column="3" Width="10" HorizontalAlignment="Stretch" Background="Transparent"/>
+
+                <!-- the drawings, and the calculations under them -->
+                <Border Grid.Column="4" Style="{DynamicResource CardStyle}" Padding="12">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <Border Grid.Row="0" BorderBrush="{DynamicResource BrushBorderMuted}" BorderThickness="0,0,0,1"
+                                Margin="0,0,0,8">
+                            <WrapPanel x:Name="view_tabs"/>
+                        </Border>
+                        <ContentControl x:Name="draw_host" Grid.Row="1" HorizontalContentAlignment="Stretch"
+                                        VerticalContentAlignment="Stretch"/>
+                        <WrapPanel x:Name="calc_panel" Grid.Row="2" Margin="0,6,0,0"/>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- footer: template buttons and the Apply row (the Rebar43 shell lifts that row into its title bar) -->
+            <Grid Grid.Row="2" Margin="0,10,0,0">
+                <StackPanel x:Name="footer_left" Orientation="Horizontal" HorizontalAlignment="Left">
+                    <Button x:Name="reset_btn" Content="Reset host" Style="{DynamicResource SecondaryButtonStyle}"
+                            Margin="0,0,8,0" Click="reset_clicked"/>
+                    <Button Content="Load template" Style="{DynamicResource SecondaryButtonStyle}"
+                            Margin="0,0,8,0" Click="load_clicked"/>
+                    <Button Content="Save template" Style="{DynamicResource SecondaryButtonStyle}"
+                            Margin="0,0,8,0" Click="save_clicked"/>
+                    <Button Content="Export JSON" Style="{DynamicResource SecondaryButtonStyle}"
+                            Margin="0,0,8,0" Click="export_clicked"/>
+                    <TextBlock x:Name="status_tb" VerticalAlignment="Center" Margin="12,0,0,0" FontSize="12"
+                               Foreground="{DynamicResource BrushTextMuted}"/>
+                </StackPanel>
+                <StackPanel x:Name="footer_right" Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="close_btn" Content="Close" Style="{DynamicResource SecondaryButtonStyle}"
+                            Margin="0,0,8,0" Click="close_clicked"/>
+                    <Button x:Name="update_btn" Content="Update selected" Style="{DynamicResource SecondaryButtonStyle}"
+                            Margin="0,0,8,0" Visibility="Collapsed" Click="update_clicked"/>
+                    <Button x:Name="apply_btn" Content="Apply" Style="{DynamicResource PrimaryButtonStyle}"
+                            Click="apply_clicked"/>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

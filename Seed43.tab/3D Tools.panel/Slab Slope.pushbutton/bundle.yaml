@@ -6,11 +6,22 @@ tooltip: >
   Description:
 
   Applies a fall to a floor or slab through shape editing, from a slope you
-  type as 1:100, 1%, or 1 deg. Pick every top edge, which stays at the
-  current slab level, then finish, then pick the low edges and finish. The
-  slab falls from the top edges to the low line whatever its outline, and
-  anything behind a top edge, like a notch, stays flat. Straight or curved
-  edges can be picked.
+  type as 1:100, 1%, or 1 deg, or type match to take the slope from the
+  heights of the elements you pick, so the slab meets them exactly.
+  Select or pick the slab, then pick every top
+  line, which stays at the current slab level, and finish, then pick the
+  low lines and finish. The slab falls from the top lines to the low line
+  whatever its outline, and anything behind a top line, like a notch, stays
+  flat.
+
+  Top and low lines do not have to be slab edges: pick a grid, a reference
+  plane, a model or detail line, an edge of another element, or a point
+  (a face, or a vertical edge like a column corner). Elements in a linked
+  model work the same way, so a slab can fall to a linked beam or wall
+  edge below it. A point sets a line through it, parallel to the other
+  picks. Lines off the slab or across it both work; one crossing the slab
+  adds a crease there. Revit does not allow shape editing on Foundation
+  Slab types, so the slab must be a normal Floor type.
 
   When top edges sit on both sides of the low line, as in a valley, you
   choose to keep the slope on both sides, with one top moving off the slab

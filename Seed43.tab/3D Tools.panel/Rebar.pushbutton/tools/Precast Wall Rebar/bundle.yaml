@@ -1,0 +1,21 @@
+title: "Precast Wall Rebar"
+author: "𝐒𝐄𝐄𝐃𝟒𝟑"
+tooltip: >
+  __________________________________________________________________
+
+  Description:
+
+  Reinforces precast concrete wall panels already in the model. Choose a
+  rebar layout, then the mesh (one layer in the centre or a layer at each
+  face), the trim bars and corner diagonals round openings, the edge bars,
+  starter bars, joint ligatures and the stiffener bars at lifting inserts.
+  The elevation and plan show the setout.
+
+  Apply: pick the panels; each is reinforced at its own size and openings.
+  Bars this tool made earlier are replaced and bars drawn by hand are left
+  alone.
+  Remove: pick panels and clear the bars this tool made. One undo.
+
+  __________________________________________________________________
+min_revit_ver: 2022
+max_revit_ver: 2026

@@ -4,8 +4,13 @@ layout:
   - Rebar
   - Rebar Settings
   - Trim Column
+  - System Line Length
+  - Analytical
   - Slab Slope
+  - Terrain Shape
+  - Terrain Fill
   - Studio
+  - Phase Colours
   - ">>>>>"
   - 3D PDF
   - 3D Seed

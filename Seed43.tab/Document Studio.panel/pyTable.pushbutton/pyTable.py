@@ -907,7 +907,7 @@ class MainWindow(forms.WPFWindow):
         self._open_url(github_issue_url('pyTable', SCRIPT_DIR),
                        title='Report an issue')
 
-    ABOUT_URL = 'https://seed43.org/pytable/'
+    ABOUT_URL = 'https://seed43.org/tips/pytable'
 
     def _menu_about_click(self, sender, args):
         """Open this tool's own page, the way pyTransmit and pyFilter do."""

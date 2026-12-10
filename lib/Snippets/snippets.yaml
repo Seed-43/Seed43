@@ -34,6 +34,18 @@ snippets:
       confirm:    Show a themed yes/cancel popup, returns True on yes.
       ask_string: Show a themed single-line text prompt, returns the string or None on cancel.
 
+  _ref_lines.py:
+    description: >
+      Turning a picked reference into a line in this model's coordinates,
+      whether the pick is in this model or in a linked one: grids,
+      reference planes, model and detail lines, element edges, whole linear
+      elements in a link. A face or a vertical edge comes back as a point.
+      Used by Slab Slope and the Rebar window's Stair direction pick.
+    functions:
+      linked_target:  Return the link instance and the element inside it for a pick in a linked model.
+      linked_curve:   Return the picked line of a linked element in host coordinates, or None.
+      read_ref_line:  Return (start, end, straight) for a picked reference, in this model's coordinates.
+
   _filters.py:
     description: >
       Shared helpers for creating and applying Revit view filters.

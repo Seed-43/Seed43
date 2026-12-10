@@ -42,7 +42,7 @@ output = None  # pyRevit output panel disabled
 
 # ── EXTERNAL URLS ─────────────────────────────────────────────────────────────
 # Update these to change where Help and About point
-ABOUT_URL = "https://seed43.org/pyfilter/"
+ABOUT_URL = "https://seed43.org/tips/pyfilter"
 
 # ── LOGGING ───────────────────────────────────────────────────────────────────
 # IMPORTANT: pyRevit auto-opens its console window on the first print() call

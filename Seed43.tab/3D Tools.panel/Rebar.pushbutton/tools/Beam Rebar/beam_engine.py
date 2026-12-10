@@ -55,6 +55,13 @@ LAYOUTS = [
     (u"flat", u"Flat link round the bottom bars - slab thickening", u"flat",
      {"top_count": u"0", "bottom_count": u"2", "side_count": u"0",
       "tie_hook": u"Stirrup/Tie Seismic - 135 deg.", "tie_count": u"1", "link_count": u"0"}),
+    # ground beam: cast against the ground (75 mm to the sides and underside),
+    # a side bar for the deeper sections, stirrups closer at the ends
+    (u"ground", u"Ground beam - closed stirrup, 75 mm cover, closer end zones", u"closed",
+     {"top_count": u"3", "bottom_count": u"3", "side_count": u"1",
+      "tie_hook": u"Stirrup/Tie Seismic - 135 deg.", "tie_count": u"1", "link_count": u"0",
+      "cover_side": u"75", "cover_bottom": u"75", "cover_top": u"50", "end_cover": u"75",
+      "tie_first": u"50", "tie_sp": u"200", "zone_len": u"600", "zone_sp": u"100"}),
 ]
 
 

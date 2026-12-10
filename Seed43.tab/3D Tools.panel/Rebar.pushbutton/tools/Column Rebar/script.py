@@ -40,6 +40,7 @@ from Autodesk.Revit.DB.Structure import RebarBarType, RebarHookType, RebarHostDa
 
 from Snippets import _dialogs as dlg
 from Snippets import _userdata
+from Snippets import _wall_window as ww
 from Snippets._icons import set_header_icon
 from Snippets.seed43_theme import apply_seed43_palette, apply_seed43_dimensions
 
@@ -120,7 +121,7 @@ def _speckled_concrete():
     return tile
 
 
-CONCRETE_SPECKLED = _speckled_concrete()
+CONCRETE_SPECKLED = CONCRETE_BASE      # flat, as on the wall drawings
 
 
 # ── HELPERS (private to this file) ──────────────────────────────────────────
@@ -271,7 +272,7 @@ def _label(canvas, text, x, y, size=11, bold=False, opacity=0.9, ink=None):
 
 # ── UI / ENTRY POINT ────────────────────────────────────────────────────────
 
-class ColumnWindow(forms.WPFWindow):
+class ColumnWindow(ww.Figures, forms.WPFWindow):
     """The Column Rebar dialogue. Picks hide it; it comes back after."""
 
     # Class level, not just set in __init__: the XAML's own Text values fire
@@ -621,11 +622,13 @@ class ColumnWindow(forms.WPFWindow):
             self.rl_tb.Text += u"\nApply uses a type of this size: {0}".format(
                 engine.type_name(o["shape"], size))
         self._placed, self._shown = set(), set()
+        self.begin_figures()
         self._draw_section(o, plan)
         self._draw_elevation(o, plan)
         for key, box in self._editors.items():
             if key not in self._placed:
                 box.Visibility = Visibility.Collapsed
+        self.end_figures(self._placed)
         for key, group in self._callouts.items():
             if key not in self._shown:
                 group.Visibility = Visibility.Collapsed
@@ -687,6 +690,8 @@ class ColumnWindow(forms.WPFWindow):
 
     # --- the drawings' input boxes and callouts ---
     # (key, the panel input it writes into, canvas it sits on)
+    STATIC = {}                 # the member sizes are editable on the drawing (only the wall tools show them as words)
+
     EDITORS = (("s_d", "diameter_tb", "section_edit"), ("s_b", "b_tb", "section_edit"),
                ("s_h", "h_tb", "section_edit"),
                ("e_len", "length_tb", "elev_edit"), ("e_first", "tie_first_tb", "elev_edit"),
@@ -857,6 +862,10 @@ class ColumnWindow(forms.WPFWindow):
         """Put a dimension's box centred on (cx, cy), turned by `angle` degrees
         to run along its dimension line, showing its panel input's value."""
         box = self._editors[key]
+        spot = self.place_box(key, box, cx, cy, angle, self._placed)
+        if spot is None:
+            return
+        cx, cy = spot
         Canvas.SetLeft(box, cx - box.Width / 2.0)
         Canvas.SetTop(box, cy - box.Height / 2.0)
         box.RenderTransformOrigin = Point(0.5, 0.5)
@@ -897,17 +906,17 @@ class ColumnWindow(forms.WPFWindow):
         Canvas.SetTop(group, ey - first_row.DesiredSize.Height / 2.0)
         self._shown.add(key)
 
-    def _bar_brushes(self):
+    def _bar_brushes(self, ink=None):
         """(fill, edge) for the bars: the theme's accent, and the accent at
         45% for the edge, so the bars follow the accent picked in About."""
-        accent = self.TryFindResource("BrushPrimaryGreen")
+        accent = ink or self.TryFindResource("BrushPrimaryGreen")
         c = getattr(accent, "Color", None) or Color.FromRgb(0x20, 0x8A, 0x3C)
         edge = Color.FromRgb(int(c.R * 0.45), int(c.G * 0.45), int(c.B * 0.45))
         return SolidColorBrush(c), SolidColorBrush(edge)
 
-    def _bar_line(self, canvas, pts, width=4.0, opacity=1.0):
+    def _bar_line(self, canvas, pts, width=4.0, opacity=1.0, ink=None):
         """A bar seen along its length: the accent with a darker edge."""
-        fill, edge = self._bar_brushes()
+        fill, edge = self._bar_brushes(ink)
         for brush, w in ((edge, width + 2.2), (fill, width)):
             pl = Polyline()
             pl.Points = PointCollection([Point(x, y) for x, y in pts])
@@ -918,10 +927,10 @@ class ColumnWindow(forms.WPFWindow):
             pl.Opacity = opacity
             canvas.Children.Add(pl)
 
-    def _bar_dot(self, canvas, x, y, size, hollow=False):
+    def _bar_dot(self, canvas, x, y, size, hollow=False, ink=None):
         """A bar seen end on: a solid dot in the accent with a darker edge
         (a starter bar: a ring)."""
-        fill, edge = self._bar_brushes()
+        fill, edge = self._bar_brushes(ink)
         e = _ellipse(x, y, size / 2.0)
         e.Fill = None if hollow else fill
         e.Stroke = fill if hollow else edge
@@ -949,7 +958,7 @@ class ColumnWindow(forms.WPFWindow):
         _grain(canvas, _ellipse(cx, cy, R))
         _centre_line(canvas, ink, cx - R - 22, cy, cx + R + 22, cy)
         _centre_line(canvas, ink, cx, cy - R - 22, cx, cy + R + 22)
-        fill, edge = self._bar_brushes()
+        fill, edge = self._bar_brushes(ww.INK_C)
         rings = [rt] if plan["ties"]["kind"] == u"circle" else [rt, rt - 1.5]
         for r in rings[:1]:
             for brush, w in ((edge, tie_w + 2.2), (fill, tie_w)):
@@ -960,7 +969,7 @@ class ColumnWindow(forms.WPFWindow):
         dots = []
         for a in plan["main"]["ang"]:
             x, y = cx + rb * math.cos(a), cy - rb * math.sin(a)
-            self._bar_dot(canvas, x, y, 13.0)
+            self._bar_dot(canvas, x, y, 13.0, ink=ww.INK_A)
             dots.append((x, y))
         # the diameter, across the top
         y_d = cy - R - 30.0
@@ -991,7 +1000,7 @@ class ColumnWindow(forms.WPFWindow):
         _grain(canvas, _rect(x0, y0, x1, y1))
         _centre_line(canvas, ink, cx, y0 - 46.0, cx, y1 + 20.0)
         _centre_line(canvas, ink, x0 - 46.0, cy, x1 + 20.0, cy)
-        fill, edge = self._bar_brushes()
+        fill, edge = self._bar_brushes(ww.INK_C)
         ti = cover_px + tie_w / 2.0                       # tie centreline, in from the face
         bi = ti + tie_w / 2.0 + 7.5                       # bar centres, in from the face
         xs = plan["xs"]
@@ -1019,7 +1028,7 @@ class ColumnWindow(forms.WPFWindow):
         # the perimeter tie's 135 degree hooks, at its top left corner, into the middle
         hx, hy = boxes[0][0] + 3.0, boxes[0][1] + 3.0
         for dx, dy in ((16.0, 9.0), (9.0, 16.0)):
-            self._bar_line(canvas, [(hx + dx * 0.25, hy + dy * 0.25), (hx + dx, hy + dy)], tie_w - 0.8)
+            self._bar_line(canvas, [(hx + dx * 0.25, hy + dy * 0.25), (hx + dx, hy + dy)], tie_w - 0.8, ink=ww.INK_C)
         ring = set()
         for i in range(nb):
             ring.add((bx(i, nb), y1 - bi))
@@ -1028,13 +1037,13 @@ class ColumnWindow(forms.WPFWindow):
             ring.add((x0 + bi, by(i, nh)))
             ring.add((x1 - bi, by(i, nh)))
         for x, y in ring:
-            self._bar_dot(canvas, x, y, 13.0)
+            self._bar_dot(canvas, x, y, 13.0, ink=ww.INK_A)
         starters = plan["starters"]
         if starters:
             for x, y in ring:
                 dx, dy = cx - x, cy - y
                 ln = math.hypot(dx, dy) or 1.0
-                self._bar_dot(canvas, x + dx / ln * 12.5, y + dy / ln * 12.5, 10.0, True)
+                self._bar_dot(canvas, x + dx / ln * 12.5, y + dy / ln * 12.5, 10.0, True, ink=ww.INK_A)
         # b across the top, h up the left
         yd = y0 - 30.0
         for x in (x0, x1):
@@ -1085,10 +1094,10 @@ class ColumnWindow(forms.WPFWindow):
             _grain(canvas, _rect(x0, ya, x1, yb))
         for y in (gap0, gap1):
             zig = Polyline()
-            zig.Points = PointCollection([Point(x0 - 8, y), Point(x0 + 22, y), Point(x0 + 27, y - 6),
-                                          Point(x0 + 33, y + 6), Point(x0 + 38, y), Point(x1 + 8, y)])
+            # a slanted line across the cut, the two faces parallel with the gap between
+            zig.Points = PointCollection([Point(x0 - 8, y + 5.0), Point(x1 + 8, y - 5.0)])
             zig.Stroke = ink
-            zig.StrokeThickness = 1.4
+            zig.StrokeThickness = 1.6
             canvas.Children.Add(zig)
         _centre_line(canvas, ink, (x0 + x1) / 2.0, y_top - 30.0, (x0 + x1) / 2.0, y_bot + 30.0)
         _label(canvas, self.name_tb.Text or u"", x0 - 4.0, 4.0, 13, True, ink=ink)
@@ -1113,7 +1122,7 @@ class ColumnWindow(forms.WPFWindow):
                     if yb == bottom and hook:
                         turn = side if hook == u"out" else -side
                         pts = [(xb, ya), (xb, yb - 6.0), (xb + turn * 6.0, yb), (xb + turn * 24.0, yb)]
-                    self._bar_line(canvas, pts, 4.0)
+                    self._bar_line(canvas, pts, 4.0, ink=ww.INK_A)
         # --- the starters, beside them ---
         starters = plan["starters"]
         if starters:
@@ -1121,7 +1130,7 @@ class ColumnWindow(forms.WPFWindow):
             for xb, side in ((xb0 + 6.5, -1.0), (xb1 - 6.5, 1.0)):
                 fx = side if o.get("starter_dir") != u"in" else -side
                 self._bar_line(canvas, [(xb, ys), (xb, y_bot + 46.0), (xb + fx * 6.0, y_bot + 52.0),
-                                        (xb + fx * 40.0, y_bot + 52.0)], 3.0, 0.7)
+                                        (xb + fx * 40.0, y_bot + 52.0)], 3.0, 0.7, ink=ww.INK_D)
         # --- the ties: dense in the end zones, wider in the middle ---
         first_y = y_bot - 14.0 if o["tie_first"] >= 0 else y_bot + 40.0
         last_y = y_top + 12.0
@@ -1148,12 +1157,12 @@ class ColumnWindow(forms.WPFWindow):
             for ya, yb in ((y_top + 12.0, gap0), (gap1, first_y)):
                 y = yb
                 while y - 16.0 >= ya:
-                    self._bar_line(canvas, [(xt0, y), (xt1, y - 8.0)], tie_w - 0.8)
-                    self._bar_line(canvas, [(xt1, y - 8.0), (xt0, y - 16.0)], tie_w - 1.4, 0.35)
+                    self._bar_line(canvas, [(xt0, y), (xt1, y - 8.0)], tie_w - 0.8, ink=ww.INK_C)
+                    self._bar_line(canvas, [(xt1, y - 8.0), (xt0, y - 16.0)], tie_w - 1.4, 0.35, ink=ww.INK_C)
                     y -= 16.0
         else:
             for y in tie_ys:
-                self._bar_line(canvas, [(xt0, y), (xt1, y)], tie_w - 0.6)
+                self._bar_line(canvas, [(xt0, y), (xt1, y)], tie_w - 0.6, ink=ww.INK_C)
         main_bars()
         # --- dimensions, on the left: each box sits on its line, breaking it ---
         xl = 14.0
@@ -1209,10 +1218,13 @@ class ColumnWindow(forms.WPFWindow):
         col = x1 + 34.0
         tie_word = words[1].replace(u" @", u"")
         n = len(plan["main"]["pts"])
-        self._callout("z_main", canvas, xb1, gap0 - 60.0, col, gap0 - 24.0, 3.0,
+        # level leaders: each tag sits at its bar's own height
+        mid_spiral = (y_top + gap0) / 2.0
+        main_ey = max(gap0 - 60.0, mid_spiral + 50.0) if kind == u"spiral" else gap0 - 24.0
+        self._callout("z_main", canvas, xb1, gap0 - 60.0, col, main_ey, 3.0,
                       [u"{0} -".format(n)])
         if kind == u"spiral":
-            self._callout("z_mid", canvas, xt1, (y_top + gap0) / 2.0, col, y_top + 40.0, 1.5,
+            self._callout("z_mid", canvas, xt1, mid_spiral, col, mid_spiral, 1.5,
                           [tie_word, words[2]])
         else:
             if zt:
@@ -1440,6 +1452,31 @@ def _reinforce_existing(window):
     return True
 
 
+
+def run_action(window, action):
+    """Do what a button asked for (a pick, then the work). Returns True when
+    the tool is done and its window should close. Used by this tool's own
+    main() and by the Rebar window, which hosts the tool."""
+    _save_settings(window.settings())
+    try:
+        if action == "pick_update":
+            _pick_update(window)
+        elif action == "apply" and window.update_target is not None:
+            if _update(window):
+                return True
+        elif action == "apply":
+            if _place(window):
+                return True
+        elif action == "reinforce_existing":
+            if _reinforce_existing(window):
+                return True
+    except OperationCanceledException:
+        pass                            # ESC: back to the window
+    except ValueError as err:
+        dlg.message(unicode(err), title=TITLE)
+    return False
+
+
 def main():
     window = ColumnWindow()
     while True:
@@ -1448,23 +1485,8 @@ def main():
         action = window.action
         if action is None:
             break
-        _save_settings(window.settings())
-        try:
-            if action == "pick_update":
-                _pick_update(window)
-            elif action == "apply" and window.update_target is not None:
-                if _update(window):
-                    break
-            elif action == "apply":
-                if _place(window):
-                    break
-            elif action == "reinforce_existing":
-                if _reinforce_existing(window):
-                    break
-        except OperationCanceledException:
-            pass                        # ESC: back to the window
-        except ValueError as err:
-            dlg.message(unicode(err), title=TITLE)
+        if run_action(window, action):
+            break
     _save_settings(window.settings())
 
 

@@ -1,0 +1,21 @@
+title: "Phase Colours"
+author: "𝐒𝐄𝐄𝐃𝟒𝟑"
+tooltip: >
+  __________________________________________________________________
+
+  Description:
+
+  Colour-codes the active view by phase using three view filters that
+  cover every filterable category, so linked models are coloured too. New
+  elements are blue, existing elements that are demolished are red, and
+  existing elements that stay are green. The view is set to the New
+  Construction phase with the Show All phase filter so demolished elements
+  stay visible. Running it again updates the same filters rather than
+  adding copies. When it starts, choose All elements or Linked files only;
+  linked only switches the colour off on the host model's own elements in
+  that view, and All elements switches it back on. If the view's template
+  controls Filters, the filters go onto the template.
+
+  __________________________________________________________________
+min_revit_ver: 2022
+max_revit_ver: 2026

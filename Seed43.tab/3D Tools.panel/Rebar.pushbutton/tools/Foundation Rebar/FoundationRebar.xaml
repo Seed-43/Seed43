@@ -1,0 +1,490 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Foundation Rebar"
+        Width="1320"
+        Height="800"
+        ShowInTaskbar="False"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource BrushWindowBg}"
+        TextElement.FontFamily="Segoe UI">
+
+    <!-- Styles come from lib/Snippets/Seed43Styles.xaml, merged in by
+         script.py after this file loads, so every Style here is a
+         DynamicResource. Same look as the Concrete Stair tool. -->
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="56"
+                             CornerRadius="10"
+                             GlassFrameThickness="0"
+                             ResizeBorderThickness="0"
+                             UseAeroCaptionButtons="False"/>
+    </shell:WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <!-- A row label in the left panel -->
+        <Style x:Key="RowLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+
+        <!-- The unit sitting inside the right end of an input -->
+        <Style x:Key="Unit" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}"/>
+            <Setter Property="Opacity" Value="0.5"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,0,9,0"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+        </Style>
+
+        <!-- One row of the left panel: label left, input right -->
+        <Style x:Key="Row" TargetType="Grid">
+            <Setter Property="Margin" Value="0,0,0,8"/>
+        </Style>
+
+        <!-- Thin line between the sections of the left panel -->
+        <Style x:Key="Divider" TargetType="Border">
+            <Setter Property="Height" Value="1"/>
+            <Setter Property="Background" Value="{DynamicResource BrushBorderMuted}"/>
+            <Setter Property="Opacity" Value="0.45"/>
+            <Setter Property="Margin" Value="0,6,0,12"/>
+        </Style>
+
+        <!-- On / off switch with its label on the left -->
+        <Style x:Key="SwitchStyle" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}"/>
+            <Setter Property="FontSize"   Value="12"/>
+            <Setter Property="Cursor"     Value="Hand"/>
+            <Setter Property="Margin"     Value="0,0,0,8"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Grid Background="Transparent" Height="26">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <ContentPresenter VerticalAlignment="Center"/>
+                            <Border x:Name="Track" Grid.Column="1" Width="40" Height="20" CornerRadius="10"
+                                    Background="{DynamicResource BrushToggleOffBg}">
+                                <Ellipse x:Name="Knob" Width="16" Height="16" Margin="2,0,0,0"
+                                         HorizontalAlignment="Left"
+                                         Fill="{DynamicResource BrushToggleKnob}"/>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource BrushPrimaryGreen}"/>
+                                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+                                <Setter TargetName="Knob" Property="Margin" Value="0,0,2,0"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- One line of the Calculations card -->
+        <Style x:Key="CalcLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}"/>
+            <Setter Property="Opacity" Value="0.8"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+        <Style x:Key="CalcValue" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+
+        <!-- A card's title: a dot in the accent and the name -->
+        <Style x:Key="CardTitle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource BrushTextPrimary}"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="56"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- HEADER -->
+        <Border Grid.Row="0" Background="{DynamicResource BrushHeaderBg}" CornerRadius="10,10,12,12">
+            <Grid Margin="20,0">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Image x:Name="header_icon"
+                           Width="{DynamicResource SizeTopBarLogo}"
+                           Height="{DynamicResource SizeTopBarLogo}"
+                           Margin="0,0,10,0"/>
+                    <TextBlock Text="Foundation " Foreground="{DynamicResource BrushPrimaryGreen}"
+                               FontWeight="Bold" FontSize="24" VerticalAlignment="Center"/>
+                    <TextBlock Text="Rebar" Foreground="{DynamicResource BrushTextPrimary}"
+                               FontWeight="Bold" FontSize="24" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="header_subtitle_tb" Text="| Pad and strip footings" MinWidth="110"
+                               Foreground="{DynamicResource BrushTextPrimary}"
+                               FontSize="16" FontWeight="SemiBold" Opacity="0.55"
+                               Margin="10,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+                <Button Content="&#x2715;" HorizontalAlignment="Right"
+                        Style="{DynamicResource CloseButtonStyle}"
+                        shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                        Click="close_clicked"/>
+            </Grid>
+        </Border>
+
+        <!-- BODY: inputs on the left, the drawings and the numbers on the right -->
+        <Grid Grid.Row="1" Margin="16,12,16,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="352"/>
+                <ColumnDefinition Width="14"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- ============================ LEFT PANEL ============================ -->
+            <Border Grid.Column="0" Style="{DynamicResource CardStyle}" Padding="12">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Margin="0,0,10,6">
+                        <TextBlock Text="Rebar layout" Style="{DynamicResource FieldLabelStyle}"/>
+                        <ComboBox x:Name="layout_cb" SelectionChanged="layout_changed"
+                                  ToolTip="How the bars are arranged. Choosing a layout fills in its standard bars. More layouts can be added to the tool (foundation_engine.LAYOUTS)."
+                                  Style="{DynamicResource ComboBoxStyle}"/>
+                    </StackPanel>
+
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Style="{DynamicResource MacScrollViewer}">
+                        <StackPanel Margin="0,4,10,0">
+                            <TextBlock Text="Footing (for the drawings)" Style="{DynamicResource SectionLabelStyle}"/>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="140"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Length, along x" Style="{StaticResource RowLabel}"/>
+                                <Grid Grid.Column="1">
+                                    <TextBox x:Name="size_x_tb" Text="1500" Padding="0,0,30,0" TextChanged="inputs_changed"
+                                             ToolTip="Along the footing. The drawings use this; Apply sets each picked footing out from its own size." Style="{DynamicResource TextBoxStyle}"/>
+                                    <TextBlock Text="mm" Style="{StaticResource Unit}"/>
+                                </Grid>
+                            </Grid>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="140"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Width, across" Style="{StaticResource RowLabel}"/>
+                                <Grid Grid.Column="1">
+                                    <TextBox x:Name="size_y_tb" Text="1500" Padding="0,0,30,0" TextChanged="inputs_changed"
+                                             ToolTip="Across the footing" Style="{DynamicResource TextBoxStyle}"/>
+                                    <TextBlock Text="mm" Style="{StaticResource Unit}"/>
+                                </Grid>
+                            </Grid>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="140"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Depth" Style="{StaticResource RowLabel}"/>
+                                <Grid Grid.Column="1">
+                                    <TextBox x:Name="depth_tb" Text="450" Padding="0,0,30,0" TextChanged="inputs_changed"
+                                             ToolTip="Footing depth" Style="{DynamicResource TextBoxStyle}"/>
+                                    <TextBlock Text="mm" Style="{StaticResource Unit}"/>
+                                </Grid>
+                            </Grid>
+
+                            <Border Style="{StaticResource Divider}" Margin="0,8,0,12"/>
+                            <TextBlock Text="Cover and hooks" Style="{DynamicResource SectionLabelStyle}"/>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="140"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Side cover" Style="{StaticResource RowLabel}"/>
+                                <Grid Grid.Column="1">
+                                    <TextBox x:Name="cover_side_tb" Text="75" Padding="0,0,30,0" TextChanged="inputs_changed"
+                                             ToolTip="Cover to the footing's sides and ends" Style="{DynamicResource TextBoxStyle}"/>
+                                    <TextBlock Text="mm" Style="{StaticResource Unit}"/>
+                                </Grid>
+                            </Grid>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="140"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Bottom cover" Style="{StaticResource RowLabel}"/>
+                                <Grid Grid.Column="1">
+                                    <TextBox x:Name="cover_bottom_tb" Text="75" Padding="0,0,30,0" TextChanged="inputs_changed"
+                                             ToolTip="Cover to the underside (cast against ground)" Style="{DynamicResource TextBoxStyle}"/>
+                                    <TextBlock Text="mm" Style="{StaticResource Unit}"/>
+                                </Grid>
+                            </Grid>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="140"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Top cover" Style="{StaticResource RowLabel}"/>
+                                <Grid Grid.Column="1">
+                                    <TextBox x:Name="cover_top_tb" Text="50" Padding="0,0,30,0" TextChanged="inputs_changed"
+                                             ToolTip="Cover to the top face" Style="{DynamicResource TextBoxStyle}"/>
+                                    <TextBlock Text="mm" Style="{StaticResource Unit}"/>
+                                </Grid>
+                            </Grid>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Hook at the bar ends" Style="{StaticResource RowLabel}"/>
+                                <ComboBox x:Name="hook_cb" Grid.Column="1" SelectionChanged="inputs_changed"
+                                          ToolTip="Bottom bars turn up and top bars turn down at both ends with this hook" Style="{DynamicResource ComboBoxStyle}"></ComboBox>
+                            </Grid>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="140"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Hook leg" Style="{StaticResource RowLabel}"/>
+                                <Grid Grid.Column="1">
+                                    <TextBox x:Name="hook_leg_tb" Text="0" Padding="0,0,30,0" TextChanged="inputs_changed"
+                                             ToolTip="The hook's straight leg (Override Hook Lengths). 0: the hook type's own" Style="{DynamicResource TextBoxStyle}"/>
+                                    <TextBlock Text="mm" Style="{StaticResource Unit}"/>
+                                </Grid>
+                            </Grid>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Outer bottom layer" Style="{StaticResource RowLabel}"/>
+                                <ComboBox x:Name="bottom_first_cb" Grid.Column="1" SelectionChanged="inputs_changed"
+                                          ToolTip="Which direction is lowest in the bottom mat" Style="{DynamicResource ComboBoxStyle}"><ComboBoxItem Content="Along x"/><ComboBoxItem Content="Across (y)"/></ComboBox>
+                            </Grid>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Outer top layer" Style="{StaticResource RowLabel}"/>
+                                <ComboBox x:Name="top_first_cb" Grid.Column="1" SelectionChanged="inputs_changed"
+                                          ToolTip="Which direction is highest in the top mat" Style="{DynamicResource ComboBoxStyle}"><ComboBoxItem Content="Along x"/><ComboBoxItem Content="Across (y)"/></ComboBox>
+                            </Grid>
+                            <Border Style="{StaticResource Divider}" Margin="0,8,0,12"/>
+                            <CheckBox x:Name="bx_on_cb" Content="Bottom bars, along x" Click="inputs_changed" Style="{StaticResource SwitchStyle}"
+                                      ToolTip="Bars running along the footing's length, at the bottom"/>
+                            <StackPanel IsEnabled="{Binding IsChecked, ElementName=bx_on_cb}">
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Bar" Style="{StaticResource RowLabel}"/>
+                                <ComboBox x:Name="bx_bar_cb" Grid.Column="1" SelectionChanged="inputs_changed"
+                                          ToolTip="The bar type of this mat" Style="{DynamicResource ComboBoxStyle}"></ComboBox>
+                            </Grid>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="86"/><ColumnDefinition Width="6"/><ColumnDefinition Width="82"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Spread" Style="{StaticResource RowLabel}"/>
+                                <ComboBox x:Name="bx_mode_cb" Grid.Column="1" SelectionChanged="inputs_changed"
+                                          ToolTip="A maximum spacing (Revit spaces the bars evenly) or a fixed number of bars"
+                                          Style="{DynamicResource ComboBoxStyle}"><ComboBoxItem Content="Spacing"/><ComboBoxItem Content="Number"/></ComboBox>
+                                <Grid Grid.Column="3">
+                                    <TextBox x:Name="bx_sp_tb" Text="200" Padding="0,0,26,0" TextChanged="inputs_changed"
+                                             ToolTip="Maximum spacing between the bars" Style="{DynamicResource TextBoxStyle}"/>
+                                    <TextBlock x:Name="bx_sp_unit" Text="crs" Style="{StaticResource Unit}"/>
+                                    <TextBox x:Name="bx_n_tb" Text="3" TextChanged="inputs_changed" Visibility="Collapsed"
+                                             ToolTip="Number of bars, first and last included" Style="{DynamicResource TextBoxStyle}"/>
+                                </Grid>
+                            </Grid>
+                            </StackPanel>
+                            <Border Style="{StaticResource Divider}" Margin="0,8,0,12"/>
+                            <CheckBox x:Name="by_on_cb" Content="Bottom bars, across (y)" Click="inputs_changed" Style="{StaticResource SwitchStyle}"
+                                      ToolTip="Bars running across the footing, at the bottom"/>
+                            <StackPanel IsEnabled="{Binding IsChecked, ElementName=by_on_cb}">
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Bar" Style="{StaticResource RowLabel}"/>
+                                <ComboBox x:Name="by_bar_cb" Grid.Column="1" SelectionChanged="inputs_changed"
+                                          ToolTip="The bar type of this mat" Style="{DynamicResource ComboBoxStyle}"></ComboBox>
+                            </Grid>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="86"/><ColumnDefinition Width="6"/><ColumnDefinition Width="82"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Spread" Style="{StaticResource RowLabel}"/>
+                                <ComboBox x:Name="by_mode_cb" Grid.Column="1" SelectionChanged="inputs_changed"
+                                          ToolTip="A maximum spacing (Revit spaces the bars evenly) or a fixed number of bars"
+                                          Style="{DynamicResource ComboBoxStyle}"><ComboBoxItem Content="Spacing"/><ComboBoxItem Content="Number"/></ComboBox>
+                                <Grid Grid.Column="3">
+                                    <TextBox x:Name="by_sp_tb" Text="200" Padding="0,0,26,0" TextChanged="inputs_changed"
+                                             ToolTip="Maximum spacing between the bars" Style="{DynamicResource TextBoxStyle}"/>
+                                    <TextBlock x:Name="by_sp_unit" Text="crs" Style="{StaticResource Unit}"/>
+                                    <TextBox x:Name="by_n_tb" Text="3" TextChanged="inputs_changed" Visibility="Collapsed"
+                                             ToolTip="Number of bars, first and last included" Style="{DynamicResource TextBoxStyle}"/>
+                                </Grid>
+                            </Grid>
+                            </StackPanel>
+                            <Border Style="{StaticResource Divider}" Margin="0,8,0,12"/>
+                            <CheckBox x:Name="tx_on_cb" Content="Top bars, along x" Click="inputs_changed" Style="{StaticResource SwitchStyle}"
+                                      ToolTip="Bars running along the footing's length, at the top"/>
+                            <StackPanel IsEnabled="{Binding IsChecked, ElementName=tx_on_cb}">
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Bar" Style="{StaticResource RowLabel}"/>
+                                <ComboBox x:Name="tx_bar_cb" Grid.Column="1" SelectionChanged="inputs_changed"
+                                          ToolTip="The bar type of this mat" Style="{DynamicResource ComboBoxStyle}"></ComboBox>
+                            </Grid>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="86"/><ColumnDefinition Width="6"/><ColumnDefinition Width="82"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Spread" Style="{StaticResource RowLabel}"/>
+                                <ComboBox x:Name="tx_mode_cb" Grid.Column="1" SelectionChanged="inputs_changed"
+                                          ToolTip="A maximum spacing (Revit spaces the bars evenly) or a fixed number of bars"
+                                          Style="{DynamicResource ComboBoxStyle}"><ComboBoxItem Content="Spacing"/><ComboBoxItem Content="Number"/></ComboBox>
+                                <Grid Grid.Column="3">
+                                    <TextBox x:Name="tx_sp_tb" Text="200" Padding="0,0,26,0" TextChanged="inputs_changed"
+                                             ToolTip="Maximum spacing between the bars" Style="{DynamicResource TextBoxStyle}"/>
+                                    <TextBlock x:Name="tx_sp_unit" Text="crs" Style="{StaticResource Unit}"/>
+                                    <TextBox x:Name="tx_n_tb" Text="3" TextChanged="inputs_changed" Visibility="Collapsed"
+                                             ToolTip="Number of bars, first and last included" Style="{DynamicResource TextBoxStyle}"/>
+                                </Grid>
+                            </Grid>
+                            </StackPanel>
+                            <Border Style="{StaticResource Divider}" Margin="0,8,0,12"/>
+                            <CheckBox x:Name="ty_on_cb" Content="Top bars, across (y)" Click="inputs_changed" Style="{StaticResource SwitchStyle}"
+                                      ToolTip="Bars running across the footing, at the top"/>
+                            <StackPanel IsEnabled="{Binding IsChecked, ElementName=ty_on_cb}">
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="170"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Bar" Style="{StaticResource RowLabel}"/>
+                                <ComboBox x:Name="ty_bar_cb" Grid.Column="1" SelectionChanged="inputs_changed"
+                                          ToolTip="The bar type of this mat" Style="{DynamicResource ComboBoxStyle}"></ComboBox>
+                            </Grid>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="86"/><ColumnDefinition Width="6"/><ColumnDefinition Width="82"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Spread" Style="{StaticResource RowLabel}"/>
+                                <ComboBox x:Name="ty_mode_cb" Grid.Column="1" SelectionChanged="inputs_changed"
+                                          ToolTip="A maximum spacing (Revit spaces the bars evenly) or a fixed number of bars"
+                                          Style="{DynamicResource ComboBoxStyle}"><ComboBoxItem Content="Spacing"/><ComboBoxItem Content="Number"/></ComboBox>
+                                <Grid Grid.Column="3">
+                                    <TextBox x:Name="ty_sp_tb" Text="200" Padding="0,0,26,0" TextChanged="inputs_changed"
+                                             ToolTip="Maximum spacing between the bars" Style="{DynamicResource TextBoxStyle}"/>
+                                    <TextBlock x:Name="ty_sp_unit" Text="crs" Style="{StaticResource Unit}"/>
+                                    <TextBox x:Name="ty_n_tb" Text="3" TextChanged="inputs_changed" Visibility="Collapsed"
+                                             ToolTip="Number of bars, first and last included" Style="{DynamicResource TextBoxStyle}"/>
+                                </Grid>
+                            </Grid>
+                            </StackPanel>
+
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <TextBlock x:Name="status_tb" Grid.Row="2" TextWrapping="Wrap" Margin="0,8,0,0"
+                               FontSize="12" Foreground="{DynamicResource BrushDanger}"/>
+
+                    <Grid Grid.Row="3" Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="1.25*"/>
+                        </Grid.ColumnDefinitions>
+                        <Button Grid.Column="0" Content="Remove" Height="38" Style="{DynamicResource SecondaryButtonStyle}"
+                                ToolTip="Pick footings and delete the bars this tool made in them (bars drawn by hand stay)"
+                                Click="remove_clicked"/>
+                        <Button Grid.Column="2" Content="Reset" Height="38" Style="{DynamicResource SecondaryButtonStyle}"
+                                ToolTip="Back to the layout's standard settings" Click="reset_clicked"/>
+                        <Button x:Name="apply_btn" Grid.Column="4" Content="Apply" Height="38" Style="{DynamicResource PrimaryButtonStyle}"
+                                ToolTip="Pick the footings (Finish when done): each is reinforced at its own size. Bars this tool made before are replaced; other bars are left."
+                                Click="apply_clicked"/>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <!-- ============================ RIGHT SIDE ============================ -->
+            <Grid Grid.Column="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="400"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="12"/>
+                    <RowDefinition Height="250"/>
+                </Grid.RowDefinitions>
+
+                <TextBlock x:Name="note_tb" Grid.ColumnSpan="3" Grid.RowSpan="3" Panel.ZIndex="5"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                           TextWrapping="Wrap" TextAlignment="Center" MaxWidth="520" FontSize="14"
+                           Foreground="{DynamicResource BrushTextPrimary}"/>
+
+                <!-- PLAN -->
+                <Border Grid.Row="0" Grid.Column="0" Grid.RowSpan="3" Style="{DynamicResource CardStyle}" Padding="12,10,12,10">
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                            <Ellipse Width="10" Height="10" Fill="{DynamicResource BrushPrimaryGreen}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="Plan" Style="{StaticResource CardTitle}"/>
+                            <TextBlock Text="  along x orange, across y green" Opacity="0.5" FontSize="11" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource BrushTextPrimary}"/>
+                        </StackPanel>
+                        <Viewbox Grid.Row="1" Stretch="Uniform">
+                            <Grid Width="600" Height="620">
+                                <Canvas x:Name="plan_canvas" ClipToBounds="True"/>
+                                <Canvas x:Name="plan_edit"/>
+                            </Grid>
+                        </Viewbox>
+                    </Grid>
+                </Border>
+
+                <!-- SECTIONS -->
+                <Border Grid.Row="0" Grid.Column="2" Style="{DynamicResource CardStyle}" Padding="12,10,12,10">
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="10" Height="10" Fill="{DynamicResource BrushPrimaryGreen}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="Section across" Style="{StaticResource CardTitle}"/>
+                        </StackPanel>
+                        <Viewbox Grid.Row="1" Stretch="Uniform">
+                            <Grid Width="400" Height="230">
+                                <Canvas x:Name="sec_y_canvas" ClipToBounds="True"/>
+                                <Canvas x:Name="sec_y_edit"/>
+                            </Grid>
+                        </Viewbox>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,4,0,0">
+                            <Ellipse Width="10" Height="10" Fill="{DynamicResource BrushPrimaryGreen}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="Section along" Style="{StaticResource CardTitle}"/>
+                        </StackPanel>
+                        <Viewbox Grid.Row="3" Stretch="Uniform">
+                            <Grid Width="400" Height="230">
+                                <Canvas x:Name="sec_x_canvas" ClipToBounds="True"/>
+                                <Canvas x:Name="sec_x_edit"/>
+                            </Grid>
+                        </Viewbox>
+                    </Grid>
+                </Border>
+
+                <!-- CALCULATIONS -->
+                <Border Grid.Row="2" Grid.Column="2" Style="{DynamicResource CardStyle}" Padding="14,10,14,8">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <Ellipse Width="10" Height="10" Fill="{DynamicResource BrushPrimaryGreen}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="Calculations" Style="{StaticResource CardTitle}"/>
+                        </StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="Bottom, along x" Style="{StaticResource CalcLabel}"/>
+                            <TextBlock x:Name="calc_bx_tb" Grid.Row="0" Grid.Column="1" Style="{StaticResource CalcValue}"/>
+                            <TextBlock Grid.Row="1" Text="Bottom, across" Style="{StaticResource CalcLabel}"/>
+                            <TextBlock x:Name="calc_by_tb" Grid.Row="1" Grid.Column="1" Style="{StaticResource CalcValue}"/>
+                            <TextBlock Grid.Row="2" Text="Top, along x" Style="{StaticResource CalcLabel}"/>
+                            <TextBlock x:Name="calc_tx_tb" Grid.Row="2" Grid.Column="1" Style="{StaticResource CalcValue}"/>
+                            <TextBlock Grid.Row="3" Text="Top, across" Style="{StaticResource CalcLabel}"/>
+                            <TextBlock x:Name="calc_ty_tb" Grid.Row="3" Grid.Column="1" Style="{StaticResource CalcValue}"/>
+                            <TextBlock Grid.Row="4" Text="Steel, each" FontWeight="SemiBold" FontSize="12" Margin="0,0,0,6"
+                                       Foreground="{DynamicResource BrushPrimaryGreen}"/>
+                            <TextBlock x:Name="calc_steel_tb" Grid.Row="4" Grid.Column="1" FontWeight="Bold" FontSize="13"
+                                       Margin="0,0,0,6" HorizontalAlignment="Right" Foreground="{DynamicResource BrushPrimaryGreen}"/>
+                            <TextBlock Grid.Row="5" Text="Steel rate" FontWeight="SemiBold" FontSize="12"
+                                       Foreground="{DynamicResource BrushPrimaryGreen}"/>
+                            <TextBlock x:Name="calc_rate_tb" Grid.Row="5" Grid.Column="1" FontWeight="Bold" FontSize="13"
+                                       HorizontalAlignment="Right" Foreground="{DynamicResource BrushPrimaryGreen}"/>
+                        </Grid>
+                        <TextBlock Text="Bar lengths are straight runs plus hook legs; bends are not netted off." Margin="0,6,0,0"
+                                   Opacity="0.55" FontSize="10" TextWrapping="Wrap" Foreground="{DynamicResource BrushTextPrimary}"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

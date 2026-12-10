@@ -20,7 +20,7 @@ from Autodesk.Revit import DB
 from Autodesk.Revit.DB.Structure import (Rebar, RebarStyle, RebarHookOrientation,
                                          StructuralType, RebarHostData, RebarCoverType)
 
-__all__ = ["Frame", "layout", "layout_names", "LAYOUTS", "numbers", "min_waist", "reinforce", "find_footings",
+__all__ = ["Frame", "quantities", "layout", "layout_names", "LAYOUTS", "numbers", "min_waist", "reinforce", "find_footings",
            "remove_footings", "from_stairs"]
 
 # ── CONSTANTS ───────────────────────────────────────────────────────────────
@@ -349,6 +349,35 @@ def numbers(opts):
     }
 
 
+def quantities(plan, o, width, main_spacing):
+    """What the plan is made of, for the Calculations card: a dict of group
+    ("main", "across", "mesh") to (bars, length each in mm, nominal diameter
+    mm). Hooks count their leg; the mesh counts both directions together as
+    bars and the mean length."""
+    cs = o["cover_side"]
+    db = o["main_d"]
+    out = {}
+    main = plan["main"]
+    run = sum(math.hypot(main[i + 1][0] - main[i][0], main[i + 1][1] - main[i][1])
+              for i in range(len(main) - 1))
+    if plan["hook"]:
+        run += plan.get("hook_length", HOOK_LENGTH)
+    span = width - 2 * cs - o["main_dm"]
+    n_main = int(math.ceil(span / main_spacing - 1e-6)) + 1 if span > 0 else 1
+    out["main"] = (n_main, run, db)
+    n_across = len(plan["across"]) + len(plan["bends"])
+    out["across"] = (n_across, max(width - 2 * cs, 0.0), o["dist_d"])
+    if plan["mesh"]:
+        xa, xb, _z = plan["mesh"]
+        n_a = int(math.ceil((xb - xa) / o["mesh_spacing"] - 1e-6)) + 1
+        n_l = int(math.ceil(span / o["mesh_spacing"] - 1e-6)) + 1
+        total = n_a * (width - 2 * cs) + n_l * (xb - xa)
+        out["mesh"] = (n_a + n_l, total / float(n_a + n_l), o["mesh_d"])
+    else:
+        out["mesh"] = (0, 0.0, 0.0)
+    return out
+
+
 def reinforce(doc, stairs, frame, level, opts):
     """Add the bars (the footing is placed first, by the caller). Needs an
     open transaction.
@@ -359,6 +388,7 @@ def reinforce(doc, stairs, frame, level, opts):
         cover_top, cover_soffit, cover_side, cover_bottom, corner_clear
         dist_bar, dist_spacing              bars across, up the slope (or None)
         mesh_bar, mesh_spacing              top landing mesh (or None)
+        main_on                             False leaves the main bars out (default True)
         footing, footing_size               True and (width, depth), or None
     Returns a dict of what was made.
     """
@@ -374,24 +404,25 @@ def reinforce(doc, stairs, frame, level, opts):
     doc.Regenerate()
 
     # --- main bars: landing leg, down the soffit, into the footing ---
-    y = y0 + db / 2.0
-    pts = [frame.p(x, y, z) for x, z in plan["main"]]
-    curves = [_line(pts[i], pts[i + 1]) for i in range(len(pts) - 1)]
-    hook = opts.get("main_hook") if plan["hook"] else None
-    main = _bar(doc, stairs, opts["main_bar"], frame.side, curves, hook)
-    if hook is not None:
-        # The hook has to turn into the footing, uphill. Revit's Left/Right
-        # depends on how the bar is drawn, so check and flip if it is wrong.
-        doc.Regenerate()
-        tail = _hook_tail(main, pts[0])
-        if (tail - pts[-1]).DotProduct(frame.d) < 0:
-            doc.Delete(main.Id)
-            main = _bar(doc, stairs, opts["main_bar"], frame.side, curves, hook,
-                        RebarHookOrientation.Right)
-    if hook is not None:
-        _hook_length(main, plan["hook_length"])
-    _spread(main, opts["main_spacing"], w - 2 * cs - db)
-    made["main"] = main.NumberOfBarPositions
+    if opts.get("main_on", True):
+        y = y0 + db / 2.0
+        pts = [frame.p(x, y, z) for x, z in plan["main"]]
+        curves = [_line(pts[i], pts[i + 1]) for i in range(len(pts) - 1)]
+        hook = opts.get("main_hook") if plan["hook"] else None
+        main = _bar(doc, stairs, opts["main_bar"], frame.side, curves, hook)
+        if hook is not None:
+            # The hook has to turn into the footing, uphill. Revit's Left/Right
+            # depends on how the bar is drawn, so check and flip if it is wrong.
+            doc.Regenerate()
+            tail = _hook_tail(main, pts[0])
+            if (tail - pts[-1]).DotProduct(frame.d) < 0:
+                doc.Delete(main.Id)
+                main = _bar(doc, stairs, opts["main_bar"], frame.side, curves, hook,
+                            RebarHookOrientation.Right)
+        if hook is not None:
+            _hook_length(main, plan["hook_length"])
+        _spread(main, opts["main_spacing"], w - 2 * cs - db)
+        made["main"] = main.NumberOfBarPositions
 
     # --- bars across: a set up the slope under the main bars, then one in
     # each bend and one in the bottom of the hook ---

@@ -1,0 +1,16 @@
+title: "System Line Length"
+author: "𝐒𝐄𝐄𝐃𝟒𝟑"
+tooltip: >
+  __________________________________________________________________
+
+  Description:
+
+  Makes structural framing the full length of its system line. Extend
+  disallows the join at both ends and sets the join cutbacks to 0, so
+  each member runs to the end of its system line. Reverse allows the
+  joins again and resets the cutbacks to 0. It works on the framing you
+  have selected, or on all framing in the model if nothing is selected.
+
+  __________________________________________________________________
+min_revit_ver: 2022
+max_revit_ver: 2026

@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 230" width="640" height="230">
+<g id="CONCRETE">
+  <polygon points="70,70 340,70 350,130 70,130" stroke-width="1"/>
+  <polygon points="395,70 600,70 610,130 405,130" stroke-width="1"/>
+</g>
+<g id="OPENING">
+  <polygon points="525,70 600,70 610,130 525,130" stroke-width="1"/>
+</g>
+<g id="DIMS">
+  <line x1="338" y1="67" x2="352" y2="133" stroke-width="1.6"/>
+  <line x1="393" y1="67" x2="407" y2="133" stroke-width="1.6"/>
+  <line x1="598" y1="67" x2="612" y2="133" stroke-width="1.6"/>
+</g>
+<g id="BARS-ORANGE">
+  <line x1="94" y1="100" x2="344" y2="100" stroke-width="5"/>
+  <line x1="399" y1="100" x2="500" y2="100" stroke-width="5"/>
+</g>
+<g id="BARS-GREEN">
+  <circle cx="110" cy="92" r="4"/>
+</g>
+<g id="IFNOT_e_on__BARS-GREEN">
+  <circle cx="230" cy="92" r="4"/>
+</g>
+<g id="IF_e_on__BARS-GREEN">
+  <circle cx="170" cy="92" r="4"/>
+</g>
+<g id="BARS-BLUE">
+  <circle cx="470" cy="92" r="4"/>
+</g>
+<g id="IF_e_on__BARS-WHITE">
+  <path d="M155,75 L110,75 Q93,75 93,92 L93,92 Q93,109 110,109 L170,109 Q187,109 187,92 L187,92 Q187,75 170,75 L125,75" stroke-width="3"/>
+</g>
+<g id="DIMS">
+  <line x1="66" y1="70" x2="40" y2="70" stroke-width="0.5"/>
+  <line x1="66" y1="130" x2="40" y2="130" stroke-width="0.5"/>
+  <line x1="48" y1="70" x2="48" y2="130" stroke-width="1"/>
+  <polygon points="48,70 51,79 45,79" stroke-width="1"/>
+  <polygon points="48,130 45,121 51,121" stroke-width="1"/>
+  <line x1="70" y1="67" x2="70" y2="44" stroke-width="0.5"/>
+  <line x1="110" y1="67" x2="110" y2="44" stroke-width="0.5"/>
+  <line x1="70" y1="48" x2="110" y2="48" stroke-width="1"/>
+  <polygon points="70,48 79,45 79,51" stroke-width="1"/>
+  <polygon points="110,48 101,51 101,45" stroke-width="1"/>
+  <line x1="470" y1="67" x2="470" y2="44" stroke-width="0.5"/>
+  <line x1="525" y1="67" x2="525" y2="44" stroke-width="0.5"/>
+  <line x1="470" y1="48" x2="525" y2="48" stroke-width="1"/>
+  <polygon points="470,48 479,45 479,51" stroke-width="1"/>
+  <polygon points="525,48 516,51 516,45" stroke-width="1"/>
+  <line x1="70" y1="133" x2="70" y2="156" stroke-width="0.5"/>
+  <line x1="94" y1="133" x2="94" y2="156" stroke-width="0.5"/>
+  <line x1="70" y1="152" x2="94" y2="152" stroke-width="1"/>
+  <polygon points="70,152 79,149 79,155" stroke-width="1"/>
+  <polygon points="94,152 85,155 85,149" stroke-width="1"/>
+</g>
+<g id="IF_e_on__DIMS">
+  <line x1="170" y1="67" x2="170" y2="44" stroke-width="0.5"/>
+  <line x1="110" y1="48" x2="170" y2="48" stroke-width="1"/>
+  <polygon points="110,48 119,45 119,51" stroke-width="1"/>
+  <polygon points="170,48 161,51 161,45" stroke-width="1"/>
+</g>
+<g id="BOXES">
+  <polygon points="38,119 38,81 58,81 58,119" stroke-width="1"/>
+  <text x="39" y="104" font-size="9" transform="rotate(-90 39 104)">p_t</text>
+  <polygon points="71,14 109,14 109,34 71,34" stroke-width="1"/>
+  <text x="75" y="28" font-size="9">v_end</text>
+  <polygon points="478,14 516,14 516,34 478,34" stroke-width="1"/>
+  <text x="473" y="28" font-size="9">jamb_off</text>
+  <polygon points="63,166 101,166 101,186 63,186" stroke-width="1"/>
+  <text x="67" y="180" font-size="9">h_end</text>
+</g>
+<g id="IF_e_on__BOXES">
+  <polygon points="121,14 159,14 159,34 121,34" stroke-width="1"/>
+  <text x="125" y="28" font-size="9">e_gap</text>
+</g>
+</svg>

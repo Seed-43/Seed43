@@ -1,0 +1,25 @@
+title: "Analytical"
+author: "𝐒𝐄𝐄𝐃𝟒𝟑"
+tooltip: >
+  __________________________________________________________________
+
+  Description:
+
+  Analytical model tools in one button. Choose an option when it starts
+  (type the first letters, then Enter). Sync puts each analytical line
+  back on its beam or column, as the analytical model stays behind when
+  steel is moved, and adds one for any member without. Connect extends or
+  trims member ends until they meet the member they frame into, columns
+  first and then beams and rafters, joining only like materials such as
+  steel to steel. Connect Steel does the same to the physical beams,
+  rafters and purlins, extending or trimming them along their own line
+  to the column or beam they frame into (columns are left as they are),
+  then runs Sync and Connect so both models match. Nodes On shows just
+  the nodes and system lines in the active view, Nodes Off hides them.
+  Select members to work on only those, or select nothing for the whole
+  model. Each option is one undo. Only Connect Steel moves physical
+  steel.
+
+  __________________________________________________________________
+min_revit_ver: 2023
+max_revit_ver: 2026

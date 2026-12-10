@@ -40,7 +40,7 @@ def _find_seed43_lib():
     return None
 
 
-ABOUT_URL = "https://seed43.org/pysheets/"
+ABOUT_URL = "https://seed43.org/tips/pysheets"
 
 
 _lib_path = _find_seed43_lib()
@@ -621,6 +621,43 @@ class NamedSheetSet(object):
         return []
 
 
+class _SetRow(forms.Reactive):
+    """One row of the Manage Sets grid. `name` is edited in place; typing a
+    new name ticks the row, so Rename picks it up."""
+    def __init__(self, vss, count):
+        self.vss = vss
+        self.orig = vss.Name
+        self.count = count
+        self._name = vss.Name
+        self._is_selected = False
+
+    @forms.reactive
+    def name(self):
+        return self._name
+
+    @name.setter
+    def name(self, value):
+        self._name = value
+        if self.renamed and not self._is_selected:
+            self.is_selected = True
+
+    @forms.reactive
+    def is_selected(self):
+        return self._is_selected
+
+    @is_selected.setter
+    def is_selected(self, value):
+        self._is_selected = value
+
+    @property
+    def new_name(self):
+        return (self._name or '').strip()
+
+    @property
+    def renamed(self):
+        return bool(self.new_name) and self.new_name != self.orig
+
+
 # The grid is always built from this one, whatever the dropdown is showing -
 # a named set ticks rows rather than deciding which rows exist.
 ALL_SHEETS = AllSheetsSet()
@@ -906,7 +943,19 @@ class PrintSheetsWindow(forms.WPFWindow):
         self.documents_cb.ItemsSource = docs
         self.documents_cb.SelectedIndex = 0
 
-    def _setup_sheet_sets(self):
+    def _setup_sheet_sets(self, select_name=None, keep_ticks=False):
+        """Fill the set drop-down. `select_name` picks that set (a set just
+        saved), so its sheets stay ticked instead of the drop-down falling
+        back to <All Sheets> and clearing them. `keep_ticks` refills it
+        without touching any ticks, for renames and deletes in Manage Sets."""
+        self._sets_quiet = keep_ticks
+        try:
+            self._fill_sheet_sets(select_name)
+        finally:
+            self._sets_quiet = False
+        self._reload_sheet_list()
+
+    def _fill_sheet_sets(self, select_name):
         sets = [AllSheetsSet()]
         vss_col = (DB.FilteredElementCollector(self._selected_doc)
                    .OfClass(framework.get_type(DB.ViewSheetSet))
@@ -914,8 +963,13 @@ class PrintSheetsWindow(forms.WPFWindow):
                    .ToElements())
         sets.extend([NamedSheetSet(v) for v in vss_col])
         self.sheetset_cb.ItemsSource = sets
-        self.sheetset_cb.SelectedIndex = 0
-        self._reload_sheet_list()
+        index = 0
+        if select_name:
+            for i, s in enumerate(sets):
+                if isinstance(s, NamedSheetSet) and s.name == select_name:
+                    index = i
+                    break
+        self.sheetset_cb.SelectedIndex = index
 
     def _setup_naming_formats(self):
         fmts = EditNamingFormatsWindow.get_naming_formats()
@@ -3917,6 +3971,7 @@ class PrintSheetsWindow(forms.WPFWindow):
         self._setup_print_settings()
         self._setup_sheet_sets()
         self._setup_export_setups()
+        self._refresh_sets_panel()
 
     def sheetset_changed(self, sender, args):
         """Picking a set ticks its sheets. It does not hide the others.
@@ -3925,11 +3980,14 @@ class PrintSheetsWindow(forms.WPFWindow):
         every sheet in the document, so sheets can be added to or taken out
         of what the set gave you. <All Sheets> ticks nothing - it means "no
         set chosen", the blank slate the window opens on, not select-all."""
-        # Replaces the selection rather than adding to it, and does so for
-        # every format - picking a set has always reset all of them, back
-        # when it rebuilt the list instead.
-        for c in self._sheet_selections.values():
-            c.clear()
+        # Manage Sets refilling the drop-down after a rename or delete: the
+        # user's ticks stay as they are.
+        if getattr(self, '_sets_quiet', False):
+            return
+        # Replaces the selection rather than adding to it, but only for the
+        # format being viewed: each format keeps its own ticks, so a set
+        # picked on PDF must not tick those sheets for DWG, DGN and the rest.
+        self._sheet_selections[self._fmt_viewing].clear()
         self._select_sheetset(self._selected_sheetset)
 
         # The rows themselves no longer depend on the set, so re-filtering is
@@ -3942,15 +4000,14 @@ class PrintSheetsWindow(forms.WPFWindow):
             self._reload_sheet_list()
 
     def _select_sheetset(self, sset):
-        """Tick every sheet belonging to `sset`, in all formats' containers."""
+        """Tick every sheet belonging to `sset`, for the format being viewed."""
         if not isinstance(sset, NamedSheetSet):
             return
+        container = self._sheet_selections[self._fmt_viewing]
         for rs in sset.get_sheets(self._selected_doc):
             if getattr(rs, 'IsPlaceholder', False):
                 continue
-            sid = get_elementid_value(rs.Id)
-            for c in self._sheet_selections.values():
-                c.update(sid, True)
+            container.update(get_elementid_value(rs.Id), True)
 
     def search_changed(self, sender, args):
         self._apply_filter()
@@ -3972,37 +4029,243 @@ class PrintSheetsWindow(forms.WPFWindow):
             dlg.message('Sheet sets cannot be saved in a linked model.\n'
                         'Switch to the main document first.')
             return
-        name = dlg.ask_string('Name for the new sheet set:',
-                              title='Save Sheet Set')
+        # A set picked in the drop-down fills in its own name, so saving
+        # straight away updates that set (after the overwrite question).
+        current = self._selected_sheetset
+        default = current.name if isinstance(current, NamedSheetSet) else ''
+        name = self._ask_set_name('Name for the sheet set:',
+                                  'Save Sheet Set', default=default)
+        overwrite = None
+        while name:
+            overwrite = self._named_sheet_set(name)
+            if overwrite is None:
+                break
+            pick = dlg.choice(
+                u'A sheet set called "{}" already exists.'.format(overwrite.Name),
+                [('cancel', 'Cancel'), ('rename', 'Rename'),
+                 ('overwrite', 'Overwrite')],
+                title='Save Sheet Set')
+            if pick == 'overwrite':
+                name = overwrite.Name
+                break
+            if pick != 'rename':
+                return
+            name = self._ask_set_name('New name for the sheet set:',
+                                      'Save Sheet Set', default=name)
         if not name:
             return
+
+        def _save(vss):
+            # DB.ViewSet is required — List[View] causes a TypeError
+            view_set = DB.ViewSet()
+            for s in checked:
+                view_set.Insert(s.revit_sheet)
+            if overwrite is not None:
+                vss.CurrentViewSheetSet = overwrite
+                vss.CurrentViewSheetSet.Views = view_set
+                vss.Save()
+            else:
+                vss.CurrentViewSheetSet.Views = view_set
+                vss.SaveAs(name)
+        if self._sheet_set_edit('Save Sheet Set', _save):
+            self._setup_sheet_sets(select_name=name)
+            self._refresh_sets_panel()
+
+    # ── SHEET SETS: shared helpers ──
+    def _named_sheet_set(self, name):
+        """The document's ViewSheetSet called `name`, ignoring case (Revit
+        treats names that differ only in case as the same), or None."""
+        want = (name or '').strip().lower()
+        for v in (DB.FilteredElementCollector(self._selected_doc)
+                  .OfClass(framework.get_type(DB.ViewSheetSet))
+                  .WhereElementIsNotElementType()):
+            if v.Name.strip().lower() == want:
+                return v
+        return None
+
+    def _ask_set_name(self, prompt, title, default=''):
+        """Ask for a set name; blank or cancel gives None."""
+        name = dlg.ask_string(prompt, title=title, default=default)
+        name = (name or '').strip()
+        return name or None
+
+    def _sheet_set_edit(self, label, fn):
+        """Run fn(view_sheet_setting) in one transaction. Returns True if it
+        went through; any failure is shown, never raised, since these run
+        from button handlers and an exception there closes pySheets."""
+        if getattr(self._selected_doc, 'IsLinked', False):
+            dlg.message('Sheet sets cannot be changed in a linked model.\n'
+                        'Switch to the main document first.')
+            return False
         pm = self._get_printmanager()
         if not pm:
-            dlg.message('This document has no print manager, so a sheet set '
-                        'cannot be saved from it.')
-            return
+            dlg.message('This document has no print manager, so its sheet '
+                        'sets cannot be changed.')
+            return False
         try:
-            with revit.Transaction('Save Sheet Set', doc=self._selected_doc):
+            with revit.Transaction(label, doc=self._selected_doc):
                 # ViewSheetSetting is only reachable while PrintRange is
                 # Select - on Current or All, Revit refuses with "This
                 # property is only available when user choose Select of Print
                 # Range". Printing sets it to Current, so whether this worked
                 # depended on what had been done in the window beforehand.
                 pm.PrintRange = DB.PrintRange.Select
-                vss = pm.ViewSheetSetting
-                # DB.ViewSet is required — List[View] causes a TypeError
-                view_set = DB.ViewSet()
-                for s in checked:
-                    view_set.Insert(s.revit_sheet)
-                vss.CurrentViewSheetSet.Views = view_set
-                vss.SaveAs(name)
+                fn(pm.ViewSheetSetting)
         except Exception as ex:
-            # Never let this escape: it runs from a button handler, and an
-            # exception there unwinds out of ShowDialog and closes pySheets.
-            logger.error('Save Sheet Set failed: %s', ex)
-            dlg.message('Could not save the sheet set.\n\n' + str(ex))
+            logger.error('%s failed: %s', label, ex)
+            dlg.message('{} failed.\n\n{}'.format(label, ex))
+            return False
+        return True
+
+    # ── SHEET SETS: Manage Sets panel ──
+    def manage_sets_clicked(self, sender, args):
+        """Manage Sets and Done both land here: open or close the panel
+        that covers the sheet list. The button is green while it is open."""
+        opening = self.sets_panel.Visibility != Windows.Visibility.Visible
+        self.sets_panel.Visibility = (Windows.Visibility.Visible if opening
+                                      else Windows.Visibility.Collapsed)
+        btn = self.manage_sets_btn
+        if opening:
+            btn.SetResourceReference(Windows.Controls.Control.BackgroundProperty,
+                                     'BrushPrimaryGreen')
+            self._refresh_sets_panel()
+        else:
+            btn.ClearValue(Windows.Controls.Control.BackgroundProperty)
+
+    def _refresh_sets_panel(self):
+        try:
+            if self.sets_panel.Visibility != Windows.Visibility.Visible:
+                return
+        except Exception:
             return
-        self._setup_sheet_sets()
+        rows = []
+        for v in (DB.FilteredElementCollector(self._selected_doc)
+                  .OfClass(framework.get_type(DB.ViewSheetSet))
+                  .WhereElementIsNotElementType()):
+            try:
+                n = v.Views.Size
+            except Exception:
+                n = 0
+            rows.append(_SetRow(v, n))
+        rows.sort(key=lambda r: r.orig.lower())
+        self.sets_dg.ItemsSource = rows
+        self.sets_all_cb.IsChecked = False
+        self.sets_title_tb.Text = u'Sheet sets in {}   ({})'.format(
+            self._selected_doc.Title, len(rows))
+
+    def _set_rows(self):
+        return list(self.sets_dg.ItemsSource or [])
+
+    def _ticked_set_rows(self):
+        return [r for r in self._set_rows() if r.is_selected]
+
+    def sets_all_clicked(self, sender, args):
+        on = bool(self.sets_all_cb.IsChecked)
+        for r in self._set_rows():
+            r.is_selected = on
+
+    def _after_set_change(self, renamed=None):
+        """Refill the drop-down and the panel without touching any sheet
+        ticks. Keeps the drop-down on the set it showed, following a rename;
+        a deleted set drops it back to <All Sheets>."""
+        current = self._selected_sheetset
+        keep = getattr(current, 'name', None)
+        if renamed and keep in renamed:
+            keep = renamed[keep]
+        self._setup_sheet_sets(select_name=keep, keep_ticks=True)
+        self._refresh_sets_panel()
+
+    def sets_rename_clicked(self, sender, args):
+        """Rename every ticked row whose name was edited in the list."""
+        rows = [r for r in self._ticked_set_rows() if r.renamed]
+        if not rows:
+            dlg.message('Click a set name in the list, type the new name, '
+                        'then press Rename.')
+            return
+        # Names that stay: every set not being renamed.
+        moving = set(r.orig.lower() for r in rows)
+        staying = set(r.orig.lower() for r in self._set_rows()
+                      if r.orig.lower() not in moving)
+        seen = set()
+        for r in rows:
+            key = r.new_name.lower()
+            if key in staying or key in seen:
+                dlg.message(u'A sheet set called "{}" already exists.'.format(
+                    r.new_name))
+                return
+            seen.add(key)
+
+        def _rename(vss):
+            # Two passes through temporary names, so swapping two names
+            # (A to B and B to A) never meets a set still holding its old one.
+            for i, r in enumerate(rows):
+                vss.CurrentViewSheetSet = r.vss
+                vss.Rename(u'~pySheets rename {}'.format(i))
+            for r in rows:
+                vss.CurrentViewSheetSet = r.vss
+                vss.Rename(r.new_name)
+        if self._sheet_set_edit('Rename Sheet Sets', _rename):
+            self._after_set_change(renamed=dict((r.orig, r.new_name)
+                                                for r in rows))
+
+    def _free_copy_name(self, base, taken):
+        name = base + ' copy'
+        i = 2
+        while name.lower() in taken:
+            name = u'{} copy {}'.format(base, i)
+            i += 1
+        taken.add(name.lower())
+        return name
+
+    def sets_duplicate_clicked(self, sender, args):
+        """Copy every ticked set. One set asks for the copy's name; several
+        are named '<name> copy'."""
+        rows = self._ticked_set_rows()
+        if not rows:
+            dlg.message('Tick the sheet sets to duplicate.')
+            return
+        taken = set(r.orig.lower() for r in self._set_rows())
+        jobs = [(r, self._free_copy_name(r.orig, taken)) for r in rows]
+        if len(jobs) == 1:
+            src, name = jobs[0]
+            name = self._ask_set_name(
+                u'Name for the copy of "{}":'.format(src.orig),
+                'Duplicate Sheet Set', default=name)
+            if not name:
+                return
+            if self._named_sheet_set(name) is not None:
+                dlg.message(u'A sheet set called "{}" already exists.'.format(name))
+                return
+            jobs = [(src, name)]
+
+        def _dup(vss):
+            for src, name in jobs:
+                vss.CurrentViewSheetSet = src.vss
+                vss.SaveAs(name)
+        if self._sheet_set_edit('Duplicate Sheet Sets', _dup):
+            self._after_set_change()
+
+    def sets_delete_clicked(self, sender, args):
+        rows = self._ticked_set_rows()
+        if not rows:
+            dlg.message('Tick the sheet sets to delete.')
+            return
+        names = [r.orig for r in rows]
+        if len(names) == 1:
+            text = u'Delete the sheet set "{}"?'.format(names[0])
+        else:
+            text = u'Delete these {} sheet sets?\n\n{}'.format(
+                len(names), u'\n'.join(names))
+        text += u'\n\nThe sheets themselves are not deleted.'
+        if not dlg.confirm(text, title='Delete Sheet Sets', yes='Delete'):
+            return
+
+        def _delete(vss):
+            for r in rows:
+                vss.CurrentViewSheetSet = r.vss
+                vss.Delete()
+        if self._sheet_set_edit('Delete Sheet Sets', _delete):
+            self._after_set_change()
 
     def _set_size_col_header(self, content):
         """Header is either the string 'Size' or the view-type ComboBox."""

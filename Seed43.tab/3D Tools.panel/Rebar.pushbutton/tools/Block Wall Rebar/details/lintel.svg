@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 230" width="190" height="230">
+<g id="CONCRETE">
+  <polygon points="40,22 144.5,15 144.5,150 40,150" stroke-width="1"/>
+</g>
+<g id="OPENING">
+  <polygon points="40,150 144.5,150 144.5,183 40,190" stroke-width="1"/>
+</g>
+<g id="DIMS">
+  <line x1="37" y1="22.2" x2="147.5" y2="14.8" stroke-width="1.6"/>
+  <line x1="37" y1="190.2" x2="147.5" y2="182.8" stroke-width="1.6"/>
+</g>
+<g id="BARS-ORANGE">
+  <line x1="87.25" y1="24" x2="87.25" y2="128" stroke-width="3"/>
+</g>
+<g id="IF_l_count_2__BARS-GREEN">
+  <circle cx="93.75" cy="105" r="4"/>
+  <circle cx="93.75" cy="132" r="4"/>
+</g>
+<g id="IFNOT_l_count_2__BARS-GREEN">
+  <circle cx="93.75" cy="132" r="4"/>
+</g>
+<g id="IF_l_link__BARS-WHITE">
+  <path d="M104.02,145 L107.02,145 Q110.02,145 107.02,145 L92.25,145 Q74.48,145 74.48,127.23 L74.48,115.77 Q74.48,98 92.25,98 L110.02,98 L110.02,98" stroke-width="2.6"/>
+</g>
+<g id="DIMS">
+  <line x1="148.5" y1="132" x2="172.5" y2="132" stroke-width="0.5"/>
+  <line x1="148.5" y1="150" x2="172.5" y2="150" stroke-width="0.5"/>
+  <line x1="166.5" y1="132" x2="166.5" y2="150" stroke-width="1"/>
+  <polygon points="166.5,132 169.5,141 163.5,141" stroke-width="1"/>
+  <polygon points="166.5,150 163.5,141 169.5,141" stroke-width="1"/>
+</g>
+<g id="IF_l_count_2__DIMS">
+  <line x1="148.5" y1="105" x2="172.5" y2="105" stroke-width="0.5"/>
+  <line x1="166.5" y1="105" x2="166.5" y2="132" stroke-width="1"/>
+  <polygon points="166.5,105 169.5,114 163.5,114" stroke-width="1"/>
+  <polygon points="166.5,132 163.5,123 169.5,123" stroke-width="1"/>
+</g>
+<g id="BOXES">
+  <polygon points="169.5,160 169.5,122 189.5,122 189.5,160" stroke-width="1"/>
+  <text x="161.5" y="145" font-size="9" transform="rotate(-90 161.5 145)">l_head</text>
+</g>
+<g id="IF_l_count_2__BOXES">
+  <polygon points="169.5,137.5 169.5,99.5 189.5,99.5 189.5,137.5" stroke-width="1"/>
+  <text x="164.5" y="122.5" font-size="9" transform="rotate(-90 164.5 122.5)">l_gap</text>
+</g>
+</svg>

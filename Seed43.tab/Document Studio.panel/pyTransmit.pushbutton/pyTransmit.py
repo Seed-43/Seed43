@@ -53,7 +53,7 @@ def _confirm(message, title='', no='No'):
 
 # ── EXTERNAL URLS ──
 # Update these to change where Help and About point
-ABOUT_URL = "https://seed43.org/pytransmit/"
+ABOUT_URL = "https://seed43.org/tips/pytransmit"
 SUPPORT_URL = "https://buymeacoffee.com/seed43"
 
 import json as _json

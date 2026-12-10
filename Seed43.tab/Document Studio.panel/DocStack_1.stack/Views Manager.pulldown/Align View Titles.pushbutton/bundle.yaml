@@ -1,0 +1,19 @@
+title: "Align View Titles"
+author: "𝐒𝐄𝐄𝐃𝟒𝟑"
+tooltip: >
+  __________________________________________________________________
+
+  Description:
+
+  Lines up view titles across sheets. Select the viewport whose title is
+  in the right place (or open the sheet and pick it), then select the
+  viewports to line up, either on the open sheet or from a list of every
+  sheet. Any view type works. Each of those view titles is moved so it
+  sits in the same place against its view as the master's does, even when
+  the views are on different sheets. The views, names and viewport
+  positions are not touched. It runs without prompts or a report, and one
+  undo reverses it.
+
+  __________________________________________________________________
+min_revit_ver: 2022
+max_revit_ver: 2026

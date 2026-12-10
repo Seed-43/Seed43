@@ -8,7 +8,7 @@ tooltip: >
   Places concrete beams with their reinforcing, or adds the reinforcing to
   beams already in the model. Choose a rebar layout (a closed stirrup, a
   stirrup with centre links, overlapping stirrups for a wide beam, two U
-  bars lapped, or a flat link round the bottom bars of a slab thickening),
+  bars lapped, or a flat link round the bottom bars of a slab thickening, or a ground beam with 75 mm cover and closer end zones),
   then the bars top, bottom and on the faces, the covers, and the stirrup
   spacing with optional closer end zones. Apply: click the start and end of
   each new beam; a type of that size is made if the family has none.

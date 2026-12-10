@@ -1794,7 +1794,7 @@ class PyLinkWindow(forms.WPFWindow, ExcelCardMixin, WordCardMixin):
             github_issue_url('pyLink', os.path.dirname(os.path.abspath(__file__))),
             title='Report an issue')
 
-    ABOUT_URL = 'https://seed43.org/pylink/'
+    ABOUT_URL = 'https://seed43.org/tips/pylink'
 
     def _menu_about_click(self, sender, e):
         """Open this tool's own page, the way pyTransmit and pyFilter do."""

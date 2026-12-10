@@ -1,0 +1,19 @@
+title: "Update Rebar"
+author: "𝐒𝐄𝐄𝐃𝟒𝟑"
+tooltip: >
+  __________________________________________________________________
+
+  Description:
+
+  Updates the rebar of walls after the wall changes (length, height,
+  openings, shape), with no window. Each wall remembers the settings
+  its last Apply used; this rebuilds its bars from them and moves,
+  retypes or removes its Drossbach ducts in place instead of recreating
+  them.
+
+  Use: select the walls first, or click and pick them. Nothing is
+  updated unless you choose it.
+
+  __________________________________________________________________
+min_revit_ver: 2022
+max_revit_ver: 2026

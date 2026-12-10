@@ -1,0 +1,18 @@
+title: "Rebar"
+author: "𝐒𝐄𝐄𝐃𝟒𝟑"
+tooltip: >
+  __________________________________________________________________
+
+  Description:
+
+  One window for the reinforcement of every host: pad, column, wall, beam
+  and slab, plus the settings shared by all (covers, standard, hooks, marks).
+  Pick a host, then a section in its tree; the drawings and the bar counts
+  and areas follow the values as you type.
+
+  Apply: pick the elements; bars are made with the existing Seed43 rebar
+  engines. Save and load templates, or export the settings as JSON.
+
+  __________________________________________________________________
+min_revit_ver: 2022
+max_revit_ver: 2026

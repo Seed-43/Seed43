@@ -12,6 +12,7 @@ tooltip: >
 
   __________________________________________________________________
 layout:
+  - Update Rebar
   - Set Workset
   - Toggle Concealment
   - Update Tag Value To All Elements

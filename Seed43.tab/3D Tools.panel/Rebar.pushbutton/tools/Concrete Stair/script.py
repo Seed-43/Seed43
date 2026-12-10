@@ -43,6 +43,7 @@ from Autodesk.Revit.Exceptions import OperationCanceledException
 
 from Snippets import _dialogs as dlg
 from Snippets import _userdata
+from Snippets import _wall_window as ww
 from Snippets._icons import set_header_icon
 from Snippets.seed43_theme import apply_seed43_palette, apply_seed43_dimensions
 
@@ -125,7 +126,7 @@ def _speckled_concrete():
 
 
 CONCRETE_BASE = SolidColorBrush(Color.FromRgb(0xC4, 0xC6, 0xC8))
-CONCRETE_SPECKLED = _speckled_concrete()
+CONCRETE_SPECKLED = CONCRETE_BASE      # flat, as on the wall drawings
 SETTINGS =_userdata.user_path(u"Concrete Stair", u"settings.json")
 STYLES_XAML = op.join(op.dirname(op.abspath(dlg.__file__)), u"Seed43Styles.xaml")
 
@@ -725,8 +726,10 @@ class StairWindow(forms.WPFWindow):
         self._draw_3d(v)
         try:
             self._draw_rebar(v["sizes"], self.rebar_options(True))
+            self._calc_rebar(v)
             self.rebar_note_tb.Text = u""
         except ValueError as err:
+            self._clear_rebar_calc()
             self.footing_canvas.Children.Clear()
             self.top_canvas.Children.Clear()
             for box in list(self._rb_editors.values()) + list(self._callouts.values()):
@@ -743,6 +746,41 @@ class StairWindow(forms.WPFWindow):
         elif v.get("top_landing_short"):
             self.type_tb.Text += (u"\nTL {0:g} was too short: the least, {1:g}, is used."
                                   .format(float(self.top_landing_tb.Text), s["xyz"]))
+
+    def _clear_rebar_calc(self):
+        for box in (self.calc_main_tb, self.calc_across_tb, self.calc_mesh_tb, self.calc_len_tb,
+                    self.calc_steel_tb, self.calc_rate_tb):
+            box.Text = u""
+
+    def _calc_rebar(self, v):
+        """The Reinforcement tab's Calculations card: each group as bars, length and mass."""
+        opts = self.rebar_options(True)
+        o = rebar_engine.numbers(opts)
+        plan = rebar_engine.layout(v["sizes"], o)
+        q = rebar_engine.quantities(plan, o, v["width"], opts["main_spacing"])
+        total_len = steel = 0.0
+        for key, box in (("main", self.calc_main_tb), ("across", self.calc_across_tb),
+                         ("mesh", self.calc_mesh_tb)):
+            n, each, d = q[key]
+            if not n:
+                box.Text = u"-"
+                continue
+            length = n * each / 1000.0
+            kg = length * 0.00617 * d * d
+            total_len += length
+            steel += kg
+            box.Text = u"{0} x {1:.2f} m  {2:.0f} kg".format(n, each / 1000.0, kg)
+        self.calc_len_tb.Text = u"{0:.1f} m".format(total_len)
+        self.calc_steel_tb.Text = u"{0:.0f} kg".format(steel)
+        fw, fd = self._footing_drawn()
+        fill = None
+        if fd:
+            shape = fill_family.fill_shape(v["sizes"], fw, fd)
+            if shape:
+                fill = (shape[0], shape[1])
+        vol = engine.volume(v["sizes"], v["width"], (fw, fd) if fd else None, fill)
+        self.calc_rate_tb.Text = (u"{0:.0f} kg/m3".format(steel / vol["total"])
+                                  if vol["total"] > 0 else u"")
 
     def _calc(self, v):
         """The Calculations card: sizes in metres, concrete in cubic metres."""
@@ -1467,10 +1505,9 @@ class StairWindow(forms.WPFWindow):
             """A break line down the cut at screen x `bx`: straight, a zigzag
             in the middle, straight again. Top to bottom."""
             y0, y1 = Y(0), Y(width)
-            ym, h, a = (y0 + y1) / 2.0, min(26.0, (y1 - y0) / 3.0), 7.0
-            # two teeth, like the usual break line on a drawing
-            return [(bx, y0), (bx, ym - h), (bx + a, ym - h / 2.0), (bx - a, ym),
-                    (bx + a, ym + h / 2.0), (bx, ym + h), (bx, y1)]
+            ym, h, a = (y0 + y1) / 2.0, min(16.0, (y1 - y0) / 4.0), 9.0
+            # a straight line with one notch, pointing left
+            return [(bx, y0), (bx, ym - h), (bx - a, ym), (bx, ym + h), (bx, y1)]
 
         # the stair in one piece, or pieces with a zigzag break between them
         last = len(edges) - 2
@@ -1508,7 +1545,7 @@ class StairWindow(forms.WPFWindow):
                 zig = Polyline()
                 zig.Points = PointCollection([Point(px, py) for px, py in zigzag(X(c + moved))])
                 zig.Stroke = ink
-                zig.StrokeThickness = 1.4
+                zig.StrokeThickness = 1.6
                 zig.StrokeLineJoin = PenLineJoin.Miter
                 canvas.Children.Add(zig)
 
@@ -1694,10 +1731,10 @@ class StairWindow(forms.WPFWindow):
         plan = rebar_engine.layout(s, rebar_engine.numbers(opts))
         self._draw_details(plan, s, opts)
 
-    def _bar_brushes(self):
+    def _bar_brushes(self, ink=None):
         """(fill, edge) for the bars: the theme's accent, and the accent at
         45% for the edge, so the bars follow the accent picked in About."""
-        accent = self.TryFindResource("BrushPrimaryGreen")
+        accent = ink or self.TryFindResource("BrushPrimaryGreen")
         c = getattr(accent, "Color", None) or Color.FromRgb(0x20, 0x8A, 0x3C)
         edge = Color.FromRgb(int(c.R * 0.45), int(c.G * 0.45), int(c.B * 0.45))
         return SolidColorBrush(c), SolidColorBrush(edge)
@@ -1797,7 +1834,8 @@ class StairWindow(forms.WPFWindow):
         numbers follow it. `plan` and `s` are used for those only."""
         real_n = s["risers"]
         # the bars in the theme's accent colour (set in About), edged a darker shade of it
-        BAR_BLUE, BAR_EDGE = self._bar_brushes()
+        BAR_BLUE, BAR_EDGE = self._bar_brushes(ww.INK_A)          # main bars: orange
+        ACROSS, ACROSS_EDGE = self._bar_brushes(ww.INK_C)         # bars across: blue
         d = DETAIL_STAIR
         s = engine.plan(d["risers"] * d["riser"], d["riser"], d["going"], d["waist"],
                         d["landing"], d["risers"], d["top_landing"])
@@ -1956,7 +1994,7 @@ class StairWindow(forms.WPFWindow):
                         if as_line:
                             mesh_line = Polyline()
                             mesh_line.Points = pts_
-                            mesh_line.Stroke = BAR_BLUE
+                            mesh_line.Stroke = ww.INK_MESH
                             mesh_line.StrokeThickness = 1.6
                             canvas.Children.Add(mesh_line)
                             continue
@@ -1988,8 +2026,8 @@ class StairWindow(forms.WPFWindow):
                         drawn["dot"] = size
                         e = Ellipse()
                         e.Width = e.Height = size
-                        e.Fill = BAR_BLUE
-                        e.Stroke = BAR_EDGE
+                        e.Fill = ACROSS
+                        e.Stroke = ACROSS_EDGE
                         e.StrokeThickness = 1.2
                         Canvas.SetLeft(e, X(x + dx) - size / 2.0)
                         Canvas.SetTop(e, Y(z) - size / 2.0)
@@ -2225,7 +2263,7 @@ class StairWindow(forms.WPFWindow):
                     tick = Line()
                     tick.X1 = tick.X2 = X(x_t)
                     tick.Y1, tick.Y2 = Y(z1) - strip / 2.0 - 1.0, Y(z1) - strip / 2.0 - 5.0
-                    tick.Stroke = BAR_BLUE
+                    tick.Stroke = ww.INK_MESH
                     tick.StrokeThickness = 1.6
                     canvas.Children.Add(tick)
                     x_t += o["mesh_spacing"]
@@ -2594,6 +2632,33 @@ def _make_slab(window, v):
         dlg.message(u"The landing slab could not be made:\n{0}".format(err), title=TITLE)
 
 
+
+def run_action(window, action):
+    """Do what a button asked for (a pick, then the work). Returns True when
+    the tool is done and its window should close. Used by this tool's own
+    main() and by the Rebar window, which hosts the tool."""
+    _save_settings(window.settings())
+    try:
+        if action == "pick_update":
+            _pick_update(window)
+        elif action == "place" and window.update_target is not None:
+            if _update_stair(window):
+                return True
+        elif action == "rebar_existing":
+            if _reinforce_existing(window):
+                return True
+        elif action == "place":
+            if _place(window):
+                return True
+        else:
+            _do_pick(window, action)
+    except OperationCanceledException:
+        pass                            # ESC: back to the window
+    except ValueError as err:
+        dlg.message(unicode(err), title=TITLE)
+    return False
+
+
 def main():
     window = StairWindow()
     while True:
@@ -2602,25 +2667,8 @@ def main():
         action = window.action
         if action is None:
             break
-        _save_settings(window.settings())
-        try:
-            if action == "pick_update":
-                _pick_update(window)
-            elif action == "place" and window.update_target is not None:
-                if _update_stair(window):
-                    break
-            elif action == "rebar_existing":
-                if _reinforce_existing(window):
-                    break
-            elif action == "place":
-                if _place(window):
-                    break
-            else:
-                _do_pick(window, action)
-        except OperationCanceledException:
-            pass                        # ESC: back to the window
-        except ValueError as err:
-            dlg.message(unicode(err), title=TITLE)
+        if run_action(window, action):
+            break
     _save_settings(window.settings())
 
 

@@ -1769,6 +1769,23 @@ def apply_row(row):
             'Ownership check failed, proceeding cautiously: {}'.format(ex)
         )
 
+    # A view that is open in Revit cannot be deleted, and the rebuild
+    # deletes the old one first ("ElementId cannot be deleted" then "Name
+    # must be unique", which also rolled back the batch). Skip this row and
+    # say so; the user closes the view and runs the link update again.
+    try:
+        _ev = existing_view if not _stacking else None
+        if _ev is not None and uidoc is not None:
+            _open_ids = [_u.ViewId for _u in uidoc.GetOpenUIViews()]
+            if _ev.Id in _open_ids:
+                result['status'] = 'skipped'
+                result['message'] = (
+                    'Skipped: "{}" is open in Revit. Close the view and '
+                    'run the link update again.'.format(row.view_name))
+                return result
+    except Exception as _oe:
+        logger.debug('Open-view check failed: {}'.format(_oe))
+
     # Read cell formatting from xlsx first - text type creation below
     # needs it to know each cell's actual color.
     fmt = read_range_formatting(

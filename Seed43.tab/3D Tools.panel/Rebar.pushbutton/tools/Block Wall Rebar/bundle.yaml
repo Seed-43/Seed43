@@ -1,0 +1,21 @@
+title: "Block Wall Rebar"
+author: "𝐒𝐄𝐄𝐃𝟒𝟑"
+tooltip: >
+  __________________________________________________________________
+
+  Description:
+
+  Reinforces reinforced concrete masonry (block) walls already in the
+  model. Choose a rebar layout, then the vertical core bars (spacing, bar
+  beside each end and opening), the bond beam bars (spacing, top course,
+  one or two bars), the lintel bars over openings and the L-bars at
+  corners and T-junctions. The elevation and plan show the setout.
+
+  Apply: pick the walls; each is reinforced at its own size, openings and
+  joined walls. Bars this tool made earlier are replaced and bars drawn by
+  hand are left alone.
+  Remove: pick walls and clear the bars this tool made. One undo.
+
+  __________________________________________________________________
+min_revit_ver: 2022
+max_revit_ver: 2026

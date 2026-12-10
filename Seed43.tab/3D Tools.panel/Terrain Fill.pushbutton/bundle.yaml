@@ -1,0 +1,25 @@
+title: "Terrain Fill"
+author: "𝐒𝐄𝐄𝐃𝟒𝟑"
+tooltip: >
+  __________________________________________________________________
+
+  Description:
+
+  Fills a toposolid flat, at a level, from where you click up to edges
+  it can't cross, by shape editing. Select or pick the terrain, then:
+
+  1. LEVEL: pick a face (e.g. the top of the slab), set a level, or keep
+  the edges' own heights, plus an offset in mm.
+
+  2. EDGES: click the edges the fill stops at, e.g. the slab edge and the
+  top edges of the walls, and Finish.
+
+  3. SIDE: click the terrain where you want the fill.
+
+  The fill spreads out from that click through ground lower than the
+  fill, and stops at the edges, at higher ground, or 10 m from the edges.
+  It only ever raises the terrain, and the edges become crisp creases.
+  One undo reverses it.
+
+  __________________________________________________________________
+min_revit_ver: 2024

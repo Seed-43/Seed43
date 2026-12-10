@@ -1,0 +1,20 @@
+title: "Foundation Rebar"
+author: "𝐒𝐄𝐄𝐃𝟒𝟑"
+tooltip: >
+  __________________________________________________________________
+
+  Description:
+
+  Reinforces concrete pad and strip footings already in the model. Choose
+  a rebar layout (a pad with a bottom mat both ways, a strip footing with
+  bars along and cross bars across, or a strip with top bars as well), then
+  the bar, spacing or number of each mat, the covers and the hooks at the
+  bar ends. The plan and the two sections show the setout.
+
+  Apply: pick the footings; each is reinforced at its own size. Bars this
+  tool made earlier are replaced and bars drawn by hand are left alone.
+  Remove: pick footings and clear the bars this tool made. One undo.
+
+  __________________________________________________________________
+min_revit_ver: 2022
+max_revit_ver: 2026

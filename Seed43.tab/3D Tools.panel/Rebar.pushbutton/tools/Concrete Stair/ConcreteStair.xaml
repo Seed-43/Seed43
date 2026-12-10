@@ -698,6 +698,11 @@
 
                 <!-- REINFORCEMENT TAB: the footing and the top, zoomed, drive the setout -->
                 <Grid x:Name="rebar_row" Grid.Row="0" Grid.RowSpan="3" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="248"/>
+                    </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="10"/>
@@ -705,7 +710,7 @@
                     </Grid.RowDefinitions>
 
                     <!-- a reason the setout cannot be drawn yet -->
-                    <TextBlock x:Name="rebar_note_tb" Grid.RowSpan="3" Panel.ZIndex="5"
+                    <TextBlock x:Name="rebar_note_tb" Grid.RowSpan="3" Grid.ColumnSpan="3" Panel.ZIndex="5"
                                HorizontalAlignment="Center" VerticalAlignment="Center"
                                TextWrapping="Wrap" TextAlignment="Center" MaxWidth="560" FontSize="14"
                                Foreground="{DynamicResource BrushTextPrimary}"/>
@@ -721,10 +726,12 @@
                                 <TextBlock Text="Footing Detail" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
                                            Foreground="{DynamicResource BrushTextPrimary}"/>
                             </StackPanel>
-                            <Canvas x:Name="footing_canvas" Grid.Row="1" Width="758" Height="300"
-                                    HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="True"/>
-                            <Canvas x:Name="footing_edit" Grid.Row="1" Width="758" Height="300"
-                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Viewbox Grid.Row="1" Stretch="Uniform">
+                                <Grid Width="758" Height="300">
+                                    <Canvas x:Name="footing_canvas" Width="758" Height="300" ClipToBounds="True"/>
+                                    <Canvas x:Name="footing_edit" Width="758" Height="300"/>
+                                </Grid>
+                            </Viewbox>
                         </Grid>
                     </Border>
                     <Border x:Name="top_card" Grid.Row="2" Style="{DynamicResource CardStyle}" Padding="12,10,12,10">
@@ -739,11 +746,44 @@
                                 <TextBlock Text="Top Detail" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
                                            Foreground="{DynamicResource BrushTextPrimary}"/>
                             </StackPanel>
-                            <Canvas x:Name="top_canvas" Grid.Row="1" Width="758" Height="300"
-                                    HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="True"/>
-                            <Canvas x:Name="top_edit" Grid.Row="1" Width="758" Height="300"
-                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Viewbox Grid.Row="1" Stretch="Uniform">
+                                <Grid Width="758" Height="300">
+                                    <Canvas x:Name="top_canvas" Width="758" Height="300" ClipToBounds="True"/>
+                                    <Canvas x:Name="top_edit" Width="758" Height="300"/>
+                                </Grid>
+                            </Viewbox>
                         </Grid>
+                    </Border>
+                    <Border x:Name="rebar_calc_card" Grid.Column="2" Grid.RowSpan="3" Style="{DynamicResource CardStyle}" Padding="14,10,14,8">
+                        <StackPanel>
+                            <TextBlock Text="Calculations" Style="{DynamicResource SectionLabelStyle}" Margin="0,0,0,8"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Text="Main bars" Style="{StaticResource CalcLabel}"/>
+                                <TextBlock x:Name="calc_main_tb" Grid.Row="0" Grid.Column="1" Style="{StaticResource CalcValue}"/>
+                                <TextBlock Grid.Row="1" Text="Bars across" Style="{StaticResource CalcLabel}"/>
+                                <TextBlock x:Name="calc_across_tb" Grid.Row="1" Grid.Column="1" Style="{StaticResource CalcValue}"/>
+                                <TextBlock Grid.Row="2" Text="Landing mesh" Style="{StaticResource CalcLabel}"/>
+                                <TextBlock x:Name="calc_mesh_tb" Grid.Row="2" Grid.Column="1" Style="{StaticResource CalcValue}"/>
+                                <TextBlock Grid.Row="3" Text="Bar length" Style="{StaticResource CalcLabel}"/>
+                                <TextBlock x:Name="calc_len_tb" Grid.Row="3" Grid.Column="1" Style="{StaticResource CalcValue}"/>
+                                <TextBlock Grid.Row="4" Text="Steel" FontWeight="SemiBold" FontSize="12"
+                                           Foreground="{DynamicResource BrushPrimaryGreen}"/>
+                                <TextBlock x:Name="calc_steel_tb" Grid.Row="4" Grid.Column="1" FontWeight="Bold" FontSize="13"
+                                           HorizontalAlignment="Right" Foreground="{DynamicResource BrushPrimaryGreen}"/>
+                                <TextBlock Grid.Row="5" Text="Steel rate" FontWeight="SemiBold" FontSize="12"
+                                           Foreground="{DynamicResource BrushPrimaryGreen}"/>
+                                <TextBlock x:Name="calc_rate_tb" Grid.Row="5" Grid.Column="1" FontWeight="Bold" FontSize="13"
+                                           HorizontalAlignment="Right" Foreground="{DynamicResource BrushPrimaryGreen}"/>
+                            </Grid>
+                            <TextBlock Text="Each line is the number of bars, their length and mass. Bar lengths are straight runs plus the hook leg; bends are not netted off."
+                                       Margin="0,8,0,0" Opacity="0.55" FontSize="10" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource BrushTextPrimary}"/>
+                        </StackPanel>
                     </Border>
                 </Grid>
                 <!-- PLAN / 3D / CALCULATIONS -->

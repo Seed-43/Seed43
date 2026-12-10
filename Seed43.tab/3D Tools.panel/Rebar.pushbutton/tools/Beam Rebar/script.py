@@ -38,6 +38,7 @@ from Autodesk.Revit.DB.Structure import RebarBarType, RebarHookType, RebarHostDa
 
 from Snippets import _dialogs as dlg
 from Snippets import _userdata
+from Snippets import _wall_window as ww
 from Snippets._icons import set_header_icon
 from Snippets.seed43_theme import apply_seed43_palette, apply_seed43_dimensions
 
@@ -113,7 +114,7 @@ def _speckled_concrete():
     return tile
 
 
-CONCRETE_SPECKLED = _speckled_concrete()
+CONCRETE_SPECKLED = CONCRETE_BASE      # flat, as on the wall drawings
 
 
 # ── HELPERS (private to this file) ──────────────────────────────────────────
@@ -279,7 +280,7 @@ def _rounded(pts, closed, r):
 
 # ── UI / ENTRY POINT ────────────────────────────────────────────────────────
 
-class BeamWindow(forms.WPFWindow):
+class BeamWindow(ww.Figures, forms.WPFWindow):
     """The Beam Rebar dialogue. Picks hide it; it comes back after."""
 
     # Class level: the XAML's own Text values fire TextChanged while the
@@ -447,6 +448,10 @@ class BeamWindow(forms.WPFWindow):
             return
         keep = dict((k, v) for k, v in self.settings().items() if k in KEEP_ON_LAYOUT)
         keep["layout"] = self.layout_key()
+        # a layout that sets covers or stirrup zones itself (the ground beam)
+        # takes them over the beam's current ones
+        own = engine.layout_info(keep["layout"])[2]
+        keep.update(dict((k, v) for k, v in own.items() if k in KEEP_ON_LAYOUT))
         self._apply_settings(keep)
 
     def reset_clicked(self, sender, args):
@@ -517,6 +522,8 @@ class BeamWindow(forms.WPFWindow):
             raise ValueError(u"Spacings must be above 0.")
         if min(o["cover_side"], o["cover_top"], o["cover_bottom"]) < 0:
             raise ValueError(u"The covers cannot be below 0.")
+        if not self._bar_types:
+            raise ValueError(u"No rebar bar types here. Rebar tools need a project (not a family) with bar types: use Rebar Settings, Load NZ Rebar Sizes.")
         if kind == u"links" and o["link_count"] > 0 and o["link_hook"] is None:
             raise ValueError(u"Choose the links' hooks (a 180 degree standard hook).")
         return o
@@ -576,11 +583,13 @@ class BeamWindow(forms.WPFWindow):
             self.rl_tb.Text += u"\nApply uses a type of this size: {0}".format(
                 engine.type_name((o["W"], o["H"])))
         self._placed, self._shown = set(), set()
+        self.begin_figures()
         self._draw_section(o, plan)
         self._draw_elevation(o, plan)
         for key, box in self._editors.items():
             if key not in self._placed:
                 box.Visibility = Visibility.Collapsed
+        self.end_figures(self._placed)
         for key, group in self._callouts.items():
             if key not in self._shown:
                 group.Visibility = Visibility.Collapsed
@@ -635,6 +644,8 @@ class BeamWindow(forms.WPFWindow):
                                   u"the exact ones.".format(self.name_tb.Text or u"", self.grade_cb.Text or u""))
 
     # --- the drawings' input boxes and callouts ---
+    STATIC = {}                 # the member sizes are editable on the drawing (only the wall tools show them as words)
+
     EDITORS = (("s_w", "width_tb", "section_edit"), ("s_h", "depth_tb", "section_edit"),
                ("s_a", "slab_tb", "section_edit"),
                ("s_x1", "cover_top_tb", "section_edit"), ("s_x2", "cover_side_tb", "section_edit"),
@@ -787,6 +798,10 @@ class BeamWindow(forms.WPFWindow):
 
     def _place_editor(self, key, cx, cy, angle=0.0):
         box = self._editors[key]
+        spot = self.place_box(key, box, cx, cy, angle, self._placed)
+        if spot is None:
+            return
+        cx, cy = spot
         Canvas.SetLeft(box, cx - box.Width / 2.0)
         Canvas.SetTop(box, cy - box.Height / 2.0)
         box.RenderTransformOrigin = Point(0.5, 0.5)
@@ -826,14 +841,14 @@ class BeamWindow(forms.WPFWindow):
         Canvas.SetTop(group, ey - first_row.DesiredSize.Height / 2.0)
         self._shown.add(key)
 
-    def _bar_brushes(self):
-        accent = self.TryFindResource("BrushPrimaryGreen")
+    def _bar_brushes(self, ink=None):
+        accent = ink or self.TryFindResource("BrushPrimaryGreen")
         c = getattr(accent, "Color", None) or Color.FromRgb(0x20, 0x8A, 0x3C)
         edge = Color.FromRgb(int(c.R * 0.45), int(c.G * 0.45), int(c.B * 0.45))
         return SolidColorBrush(c), SolidColorBrush(edge)
 
-    def _bar_line(self, canvas, pts, width=4.0, opacity=1.0):
-        fill, edge = self._bar_brushes()
+    def _bar_line(self, canvas, pts, width=4.0, opacity=1.0, ink=None):
+        fill, edge = self._bar_brushes(ink)
         for brush, w in ((edge, width + 2.2), (fill, width)):
             pl = Polyline()
             pl.Points = PointCollection([Point(x, y) for x, y in pts])
@@ -844,8 +859,8 @@ class BeamWindow(forms.WPFWindow):
             pl.Opacity = opacity
             canvas.Children.Add(pl)
 
-    def _bar_dot(self, canvas, x, y, size):
-        fill, edge = self._bar_brushes()
+    def _bar_dot(self, canvas, x, y, size, ink=None):
+        fill, edge = self._bar_brushes(ink)
         e = _ellipse(x, y, size / 2.0)
         e.Fill = fill
         e.Stroke = edge
@@ -914,27 +929,27 @@ class BeamWindow(forms.WPFWindow):
                 bot_turn = [(cxb + s * rad * math.cos(a), Y(zb_) + rad * math.sin(a)) for a in angles]
                 leg = 6 * o["link_dm"] * k
                 self._bar_line(canvas, [(top_turn[-1][0], Y(zt_) + leg)] + list(reversed(top_turn))
-                               + bot_turn + [(bot_turn[-1][0], Y(zb_) - leg)], lw)
+                               + bot_turn + [(bot_turn[-1][0], Y(zb_) - leg)], lw, ink=ww.INK_LINK)
                 continue
-            self._bar_line(canvas, _rounded(pts, t["closed"], bend), tw)
+            self._bar_line(canvas, _rounded(pts, t["closed"], bend), tw, ink=ww.INK_C)
             if t["closed"] and t["role"] == u"tie":
                 # the 135 degree hooks at the stirrup's first corner, turned in
                 hx, hy = pts[0]
                 sx = 1.0 if (pts[2][0] - hx) > 0 else -1.0
                 hk = max(7 * o["tie_dm"] * k, 9.0)
                 self._bar_line(canvas, [(hx + sx * 2.0, hy + 2.0),
-                                        (hx + sx * hk * 0.75, hy + hk * 0.75)], tw - 0.6)
+                                        (hx + sx * hk * 0.75, hy + hk * 0.75)], tw - 0.6, ink=ww.INK_C)
                 self._bar_line(canvas, [(hx + sx * 4.0, hy),
-                                        (hx + sx * (4.0 + hk * 0.7), hy + hk * 0.7)], tw - 0.6)
+                                        (hx + sx * (4.0 + hk * 0.7), hy + hk * 0.7)], tw - 0.6, ink=ww.INK_C)
         size = max(o["main_dm"] * k, 9.0)
         for row in (plan["top"], plan["bottom"]):
             for y in row["ys"]:
-                self._bar_dot(canvas, X(y), Y(row["z"]), size)
+                self._bar_dot(canvas, X(y), Y(row["z"]), size, ink=ww.INK_A)
         if plan["side"]:
             ss = max((o["side_bar"].BarModelDiameter * MM if o.get("side_bar") else o["main_dm"]) * k, 6.0)
             for z in plan["side"]["zs"]:
                 for y in (plan["side"]["y"], -plan["side"]["y"]):
-                    self._bar_dot(canvas, X(y), Y(z), ss)
+                    self._bar_dot(canvas, X(y), Y(z), ss, ink=ww.INK_A)
 
         # --- dimensions: W under it, H (and A) on the left ---
         yd = yb + 34.0
@@ -1012,14 +1027,14 @@ class BeamWindow(forms.WPFWindow):
         z0, z1 = max(min(tz), 0.0), min(max(tz), H)
         tw = 1.6
         for x in plan["xs"]:
-            self._bar_line(canvas, [(X(x), Y(z0)), (X(x), Y(z1))], tw)
+            self._bar_line(canvas, [(X(x), Y(z0)), (X(x), Y(z1))], tw, ink=ww.INK_C)
         # top and bottom bars, and a side bar row
         for row in (plan["top"], plan["bottom"]):
             if row["ys"]:
-                self._bar_line(canvas, [(X(plan["x0"]), Y(row["z"])), (X(plan["x1"]), Y(row["z"]))], 2.6)
+                self._bar_line(canvas, [(X(plan["x0"]), Y(row["z"])), (X(plan["x1"]), Y(row["z"]))], 2.6, ink=ww.INK_A)
         if plan["side"]:
             for z in plan["side"]["zs"]:
-                self._bar_line(canvas, [(X(plan["x0"]), Y(z)), (X(plan["x1"]), Y(z))], 2.0, 0.8)
+                self._bar_line(canvas, [(X(plan["x0"]), Y(z)), (X(plan["x1"]), Y(z))], 2.0, 0.8, ink=ww.INK_A)
         # L under it
         yd = yb + 30.0
         for x in (xa, xb):
@@ -1225,6 +1240,31 @@ def _reinforce_existing(window):
     return True
 
 
+
+def run_action(window, action):
+    """Do what a button asked for (a pick, then the work). Returns True when
+    the tool is done and its window should close. Used by this tool's own
+    main() and by the Rebar window, which hosts the tool."""
+    _save_settings(window.settings())
+    try:
+        if action == "pick_update":
+            _pick_update(window)
+        elif action == "apply" and window.update_target is not None:
+            if _update(window):
+                return True
+        elif action == "apply":
+            if _place(window):
+                return True
+        elif action == "reinforce_existing":
+            if _reinforce_existing(window):
+                return True
+    except OperationCanceledException:
+        pass                            # ESC: back to the window
+    except ValueError as err:
+        dlg.message(unicode(err), title=TITLE)
+    return False
+
+
 def main():
     window = BeamWindow()
     while True:
@@ -1233,23 +1273,8 @@ def main():
         action = window.action
         if action is None:
             break
-        _save_settings(window.settings())
-        try:
-            if action == "pick_update":
-                _pick_update(window)
-            elif action == "apply" and window.update_target is not None:
-                if _update(window):
-                    break
-            elif action == "apply":
-                if _place(window):
-                    break
-            elif action == "reinforce_existing":
-                if _reinforce_existing(window):
-                    break
-        except OperationCanceledException:
-            pass                        # ESC: back to the window
-        except ValueError as err:
-            dlg.message(unicode(err), title=TITLE)
+        if run_action(window, action):
+            break
     _save_settings(window.settings())
 
 

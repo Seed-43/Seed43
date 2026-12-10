@@ -1,0 +1,26 @@
+title: "Terrain Shape"
+author: "𝐒𝐄𝐄𝐃𝟒𝟑"
+tooltip: >
+  __________________________________________________________________
+
+  Description:
+
+  Cuts a toposolid down to a line, at levels taken from picked points,
+  by shape editing. Select or pick the terrain, then pick, finishing
+  each step:
+
+  1. HIGH lines: the top of the cut. Then choose its height: keep the
+  ground's current height along it, set it to a level, or pick a face
+  on an object for its height; the last two take an offset in mm.
+
+  2. LOW lines: the bottom of the cut runs along these.
+
+  3. LEVEL points: click a face on each pile where the ground should be;
+  that face's height is used. The low line slopes between these levels.
+
+  The terrain itself can't be picked in any step. Old terrain points
+  inside the shaped area are removed so they don't leave bumps, and the
+  high and low lines become crisp creases. One undo reverses it.
+
+  __________________________________________________________________
+min_revit_ver: 2024
